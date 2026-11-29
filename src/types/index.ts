@@ -75,7 +75,6 @@ export interface Expense {
   visibility: Visibility;
   account_type: AccountType;
   created_at: string;
-  recurring_bill_id?: string | null;
   category?: Category;
   member?: Member;
 }

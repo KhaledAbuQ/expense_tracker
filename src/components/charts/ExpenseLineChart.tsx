@@ -12,11 +12,10 @@ import { formatCurrency } from '../../lib/utils'
 import { useTheme } from '../../context/ThemeContext'
 
 interface ExpenseLineChartProps {
-  animate?: boolean
   data: ChartDataPoint[]
 }
 
-export default function ExpenseLineChart({ data, animate }: ExpenseLineChartProps) {
+export default function ExpenseLineChart({ data }: ExpenseLineChartProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
 
@@ -64,7 +63,6 @@ export default function ExpenseLineChart({ data, animate }: ExpenseLineChartProp
           }}
         />
         <Area
-          isAnimationActive={animate}
           type="monotone"
           dataKey="value"
           stroke="#6366f1"

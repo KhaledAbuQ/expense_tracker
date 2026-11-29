@@ -28,7 +28,6 @@ export function ExpenseCard({ expense, onEdit, onDelete }: ExpenseRowProps) {
         <div className="min-w-0 flex-1">
           <p className="font-medium text-gray-900 dark:text-white text-sm">
             {expense.description || <span className="text-gray-400 dark:text-gray-500 italic">No description</span>}
-            {expense.recurring_bill_id && <span className="ml-2 text-xs text-indigo-700 dark:text-indigo-300">Recurring</span>}
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             {formatDate(expense.date)}
@@ -107,7 +106,7 @@ export default function ExpenseRow({ expense, onEdit, onDelete }: ExpenseRowProp
       </td>
       <td className="px-6 py-4 text-sm text-gray-900 dark:text-white">
         <div className="flex flex-col">
-          <span>{expense.description || <span className="text-gray-400 dark:text-gray-500 italic">No description</span>}{expense.recurring_bill_id && <span className="ml-2 text-xs text-indigo-700 dark:text-indigo-300">Recurring</span>}</span>
+          <span>{expense.description || <span className="text-gray-400 dark:text-gray-500 italic">No description</span>}</span>
           <div className="flex items-center gap-2 mt-1">
             <span className={`inline-flex items-center px-2 py-0.5 text-xs rounded ${
               expense.visibility === 'household' 

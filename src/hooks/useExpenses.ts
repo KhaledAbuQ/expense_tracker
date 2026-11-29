@@ -1,6 +1,5 @@
 import { cachedFinance, invalidateFinance, subscribeFinance } from '../lib/financeCache'
 import { fetchAllRows } from '../lib/pagination'
-import { syncRecurringBills } from '../lib/recurringBills'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { Expense, ExpenseFormData, DateRange } from '../types'
@@ -66,8 +65,6 @@ export function useExpenses(options?: UseExpensesOptions) {
       setLoading(true)
       setError(null)
 
-      if (navigator.onLine) void syncRecurringBills(member.id)
-
       let query = supabase
         .from('expenses')
         .select(`
@@ -132,20 +129,6 @@ export function useExpenses(options?: UseExpensesOptions) {
     return subscribeFinance(resource => { if (resource === 'expenses') void fetchExpenses(false) })
   }, [fetchExpenses])
 
-  const memberId = member?.id
-  useEffect(() => {
-    if (!memberId) return
-    const sync = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) void syncRecurringBills(memberId)
-    }
-    document.addEventListener('visibilitychange', sync)
-    window.addEventListener('online', sync)
-    return () => {
-      document.removeEventListener('visibilitychange', sync)
-      window.removeEventListener('online', sync)
-    }
-  }, [memberId])
-
   const addExpense = async (formData: ExpenseFormData, options: { silent?: boolean } = {}) => {
     if (!isSupabaseConfigured || !member) {
       if (!options.silent) toast.error('Please configure Supabase first')
@@ -195,7 +178,7 @@ export function useExpenses(options?: UseExpensesOptions) {
     try {
       const { data, error } = await supabase
         .from('expenses')
-        .update(formData.category_id === '' ? { ...formData, category_id: null } : formData)
+        .update(formData)
         .eq('id', id)
         .select(`
           *,

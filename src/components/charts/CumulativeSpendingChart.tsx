@@ -8,14 +8,13 @@ import { useTheme } from '../../context/ThemeContext'
 import { feedback } from '../../lib/haptics'
 
 interface Props {
-  animate?: boolean
   expenses: Expense[]
   scopeLabel: string
   comparisonMonth: string
   onComparisonChange: (month: string) => void
 }
 
-export default function CumulativeSpendingChart({ expenses, scopeLabel, comparisonMonth, onComparisonChange, animate }: Props) {
+export default function CumulativeSpendingChart({ expenses, scopeLabel, comparisonMonth, onComparisonChange }: Props) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
   const gradientId = useId().replace(/:/g, '')
@@ -98,8 +97,8 @@ export default function CumulativeSpendingChart({ expenses, scopeLabel, comparis
           <YAxis width={62} tickCount={5} tick={{ fontSize: 11, fill: isDark ? '#9ca3af' : '#94a3b8' }} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={value => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value)} />
           <Tooltip labelFormatter={day => `Through day ${day}`} formatter={(value: number) => formatCurrency(value)} contentStyle={{ borderRadius: 12, border: isDark ? '1px solid #374151' : '1px solid #e2e8f0', backgroundColor: isDark ? '#1f2937' : '#ffffff', color: isDark ? '#f9fafb' : '#0f172a', boxShadow: '0 8px 24px rgb(0 0 0 / 0.15)', fontSize: 12, padding: '12px 16px' }} itemStyle={{ color: isDark ? '#f3f4f6' : '#0f172a' }} labelStyle={{ color: isDark ? '#9ca3af' : '#64748b', marginBottom: 6 }} cursor={{ stroke: isDark ? '#475569' : '#cbd5e1', strokeDasharray: '3 4' }} />
           <ReferenceLine x={now.getDate()} stroke={isDark ? '#4f46e5' : '#c7d2fe'} strokeDasharray="3 4" label={{ value: 'Today', position: 'top', fill: '#6366f1', fontSize: 10 }} />
-          <Line isAnimationActive={animate} type="monotone" dataKey="comparison" name={comparisonLabel} stroke={isDark ? '#64748b' : '#94a3b8'} strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={{ r: 4, stroke: isDark ? '#1f2937' : '#fff', strokeWidth: 2 }} connectNulls={false} />
-          <Area isAnimationActive={animate} type="monotone" dataKey="current" name={currentLabel} stroke="#6366f1" strokeWidth={3} fill={`url(#${gradientId})`} dot={false} activeDot={{ r: 5, stroke: isDark ? '#1f2937' : '#fff', strokeWidth: 2 }} connectNulls={false} />
+          <Line type="monotone" dataKey="comparison" name={comparisonLabel} stroke={isDark ? '#64748b' : '#94a3b8'} strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={{ r: 4, stroke: isDark ? '#1f2937' : '#fff', strokeWidth: 2 }} connectNulls={false} />
+          <Area type="monotone" dataKey="current" name={currentLabel} stroke="#6366f1" strokeWidth={3} fill={`url(#${gradientId})`} dot={false} activeDot={{ r: 5, stroke: isDark ? '#1f2937' : '#fff', strokeWidth: 2 }} connectNulls={false} />
           <ReferenceDot x={now.getDate()} y={currentTotal} r={5} fill="#6366f1" stroke={isDark ? '#1f2937' : '#fff'} strokeWidth={2} />
         </ComposedChart>
       </ResponsiveContainer>

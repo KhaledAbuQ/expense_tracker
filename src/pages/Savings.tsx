@@ -126,8 +126,8 @@ export default function SavingsPage({ openGoalPlanner = 0 }: { openGoalPlanner?:
   )
 
   const myExpenses = useMemo(
-    () => (member ? allExpenses.filter((e: Expense) => e.member_id === member.id && e.date <= todayKey) : []),
-    [allExpenses, member, todayKey]
+    () => (member ? allExpenses.filter((e: Expense) => e.member_id === member.id) : []),
+    [allExpenses, member]
   )
 
   const { price: goldPrice, loading: goldLoading, refreshing: goldRefreshing, refresh: refreshGold } =

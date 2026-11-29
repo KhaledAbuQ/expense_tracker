@@ -1,12 +1,10 @@
 import { useState, useMemo } from 'react'
-import { Plus, Repeat } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useExpenses } from '../hooks/useExpenses'
 import { useCategories } from '../hooks/useCategories'
 import ExpenseList from '../components/ExpenseList'
 import ExpenseForm from '../components/ExpenseForm'
 import Modal from '../components/Modal'
-import RecurringBills from '../components/RecurringBills'
-import { createRecurringBill, type RecurringBillRequest } from '../lib/recurringBills'
 import DateRangePicker from '../components/DateRangePicker'
 import { Expense, ExpenseFormData, DateRange } from '../types'
 import { useAuth } from '../context/AuthContext'
@@ -17,7 +15,6 @@ export default function Expenses() {
   const [categoryFilter, setCategoryFilter] = useState<string>('')
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'private' | 'household'>('all')
   const [isModalOpen, setIsModalOpen] = useState(false)
-  const [recurringBillsOpen, setRecurringBillsOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
   const { member } = useAuth()
 
@@ -41,7 +38,7 @@ export default function Expenses() {
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
   }, [categories, expenses])
 
-  const handleSubmit = async (data: ExpenseFormData, recurrence?: RecurringBillRequest) => {
+  const handleSubmit = async (data: ExpenseFormData) => {
     if (!member) return
 
     if (editingExpense) {
@@ -50,8 +47,6 @@ export default function Expenses() {
       // the editor's balance.
       const { member_id: _ignored, ...editable } = data
       await updateExpense(editingExpense.id, editable)
-    } else if (recurrence) {
-      await createRecurringBill(data, recurrence)
     } else {
       await addExpense({ ...data, member_id: member.id })
     }
@@ -80,19 +75,13 @@ export default function Expenses() {
             Manage and track all your household expenses
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={!member} onClick={() => setRecurringBillsOpen(true)} className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">
-            <Repeat size={17} aria-hidden="true" /> Recurring bills
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
-          >
-            <Plus className="w-5 h-5" />
-            Add Expense
-          </button>
-        </div>
+        <button
+          onClick={() => setIsModalOpen(true)}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors w-full sm:w-auto"
+        >
+          <Plus className="w-5 h-5" />
+          Add Expense
+        </button>
       </div>
 
       {/* Filters */}
@@ -154,7 +143,6 @@ export default function Expenses() {
           initialData={editingExpense || undefined}
         />
       </Modal>
-      <RecurringBills open={recurringBillsOpen} onClose={() => setRecurringBillsOpen(false)} />
     </div>
   )
 }

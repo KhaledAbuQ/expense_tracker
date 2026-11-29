@@ -298,8 +298,8 @@ export default function BankSmsTrackerModal({
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="bank-sms-title" className="bank-notifications pocket-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-      <div className="bank-notifications-panel pocket-dialog-panel flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl dark:bg-gray-900 dark:text-gray-100">
+    <div role="dialog" aria-modal="true" aria-labelledby="bank-sms-title" className="bank-notifications fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+      <div className="bank-notifications-panel flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl dark:bg-gray-900 dark:text-gray-100">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-gray-700">
           <div className="flex items-center gap-2.5">

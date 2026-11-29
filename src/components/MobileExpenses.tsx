@@ -1,7 +1,7 @@
 import { useRapidTapPeek } from '../hooks/useRapidTapPeek'
 import { useState } from 'react'
 import { addDays, addMonths, format, getDaysInMonth, startOfDay } from 'date-fns'
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Repeat, Settings, SlidersHorizontal } from 'lucide-react'
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react'
 import type { Category, Expense } from '../types'
 import { calculateTotalExpenses, formatCurrency, getDateRange, groupExpensesByCategory, parseDateOnly } from '../lib/utils'
 import CategoryIcon from './CategoryIcon'
@@ -19,7 +19,6 @@ interface Props {
   onVisibility: (value: Props['visibility']) => void
   onRefresh: () => void
   onAdd: () => void
-  onManageRecurring: () => void
   onEdit: (expense: Expense) => void
   onReview: () => void
   onSettings: () => void
@@ -63,7 +62,7 @@ export default function MobileExpenses(props: Props) {
     return <li key={expense.id}>
       <button type="button" className="bills-expense-row" onClick={() => props.onEdit(expense)} aria-label={`Edit ${expense.description || category?.name || 'expense'}, ${formatCurrency(Number(expense.amount))}`}>
         <span className={`bills-expense-icon tint-${index % 4}`} style={category?.color ? { backgroundColor: category.color, backgroundImage: 'linear-gradient(135deg, #ffffff40, transparent)', boxShadow: 'inset 0 0 0 1px #ffffff50' } : undefined}><CategoryIcon name={category?.icon || 'tag'} className="h-5 w-5" /></span>
-        <span className="bills-expense-name"><strong>{expense.description || category?.name || 'Expense'}</strong><small>{format(parseDateOnly(expense.date), 'MMM d')}{expense.recurring_bill_id && ' · Recurring'}</small></span>
+        <span className="bills-expense-name"><strong>{expense.description || category?.name || 'Expense'}</strong><small>{format(parseDateOnly(expense.date), 'MMM d')}</small></span>
         <span className="bills-expense-price"><strong>{formatCurrency(Number(expense.amount))}</strong><small>{category?.name || 'Uncategorized'}</small></span>
       </button>
     </li>
@@ -93,8 +92,15 @@ export default function MobileExpenses(props: Props) {
           const entries = props.expenses.filter(expense => expense.date === key)
           const category = entries[0] && categoryFor(entries[0])
           const active = selectedDay === key || (!selectedDay && key === todayKey)
-          return <div className="bills-calendar-day" key={key}><span className={active ? 'active-weekday' : ''}>{format(date, 'EEEEE')}</span><button type="button" aria-pressed={selectedDay === key} aria-label={`${format(date, 'EEEE, MMMM d')}, ${entries.length} expenses${selectedDay === key ? ', selected' : ''}`} className={`${active ? 'is-current' : ''} ${selectedDay === key ? 'is-day-selected' : ''}`} onClick={() => {
+          return <div className="bills-calendar-day" key={key}><span className={active ? 'active-weekday' : ''}>{format(date, 'EEEEE')}</span><button type="button" aria-pressed={selectedDay === key} aria-label={`${format(date, 'EEEE, MMMM d')}, ${entries.length} expenses${selectedDay === key ? ', selected' : ''}`} className={`${active ? 'is-current' : ''} ${selectedDay === key ? 'is-day-selected' : ''}`} onClick={event => {
             recordDayTap()
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              const button = event.currentTarget
+              button.style.animation = 'none'
+              // Restart the original CSS animation, including its easing on each bounce.
+              void button.offsetWidth
+              button.style.animation = 'bills-day-jump 480ms cubic-bezier(.22, 1, .36, 1)'
+            }
             if (tab === 'all') setCustomMonth(true)
             setSelectedDay(key); setLimit(25)
           }}><span>{format(date, 'd')}</span>{entries.length > 0 ? <i className={`bills-calendar-dot tint-${date.getDay() % 4}`} style={category?.color ? { background: category.color } : undefined}><CategoryIcon name={category?.icon || 'tag'} className="h-2.5 w-2.5" /></i> : <i className="bills-calendar-empty" />}</button></div>
@@ -108,12 +114,9 @@ export default function MobileExpenses(props: Props) {
     </div>
     <section className="bills-list-sheet" aria-label="Expense transactions">
       <div className="bills-sheet-handle" />
-      {filtersOpen && <div className="bills-filters pocket-panel-enter"><label>Period<select aria-label="Period" value={props.period} onChange={event => { const period = event.target.value as Props['period']; props.onPeriod(period); setCustomMonth(false); setCalendarMonth(format(getDateRange(period).start, 'yyyy-MM')); setTab('all'); setSelectedDay(null); setLimit(25) }}><option value="month">This month</option><option value="last-month">Last month</option><option value="week">This week</option></select></label><label>Visibility<select aria-label="Visibility" value={props.visibility} onChange={event => { props.onVisibility(event.target.value as Props['visibility']); setSelectedDay(null) }}><option value="all">All visible</option><option value="private">Personal</option><option value="household">Household</option></select></label><button type="button" disabled={props.loading || !props.online} onClick={props.onRefresh}><RefreshCw size={14} /> Refresh</button></div>}
+      {filtersOpen && <div className="bills-filters"><label>Period<select aria-label="Period" value={props.period} onChange={event => { const period = event.target.value as Props['period']; props.onPeriod(period); setCustomMonth(false); setCalendarMonth(format(getDateRange(period).start, 'yyyy-MM')); setTab('all'); setSelectedDay(null); setLimit(25) }}><option value="month">This month</option><option value="last-month">Last month</option><option value="week">This week</option></select></label><label>Visibility<select aria-label="Visibility" value={props.visibility} onChange={event => { props.onVisibility(event.target.value as Props['visibility']); setSelectedDay(null) }}><option value="all">All visible</option><option value="private">Personal</option><option value="household">Household</option></select></label><button type="button" disabled={props.loading || !props.online} onClick={props.onRefresh}><RefreshCw size={14} /> Refresh</button></div>}
       {selectedDay && <button type="button" className="bills-clear-day" onClick={() => { setSelectedDay(null); setLimit(25) }}>Clear day</button>}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <h2>{selectedDay ? `Expenses · ${format(parseDateOnly(selectedDay), 'MMM d, yyyy')}` : tab === 'upcoming' ? 'Upcoming expenses' : 'All expenses'}</h2>
-        <button type="button" onClick={props.onManageRecurring} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-indigo-700 dark:text-indigo-300"><Repeat size={15} aria-hidden="true" /> Recurring bills</button>
-      </div>
+      <h2>{selectedDay ? `Expenses · ${format(parseDateOnly(selectedDay), 'MMM d, yyyy')}` : tab === 'upcoming' ? 'Upcoming expenses' : 'All expenses'}</h2>
       {props.error ? <div className="bills-empty" role="alert"><p>Could not load expenses.</p><button type="button" onClick={props.onRefresh}>Try again</button></div> : props.loading ? <p className="bills-empty" role="status">Loading expenses…</p> : <>
         {listed.length ? <ul className="bills-expense-list">{listed.slice(0, limit).map(row)}</ul> : <p className="bills-empty">{selectedDay ? 'No expenses on this day.' : tab === 'upcoming' ? 'No expenses dated in the next 7 days.' : 'No expenses in this period.'}</p>}
         {listed.length > limit && <button type="button" className="bills-show-more" onClick={() => setLimit(value => value + 25)}>Show more expenses</button>}

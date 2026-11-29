@@ -4,10 +4,11 @@ import { formatCurrency } from '../../lib/utils'
 import { useTheme } from '../../context/ThemeContext'
 
 interface CategoryPieChartProps {
+  animate?: boolean
   data: ChartDataPoint[]
 }
 
-export default function CategoryPieChart({ data }: CategoryPieChartProps) {
+export default function CategoryPieChart({ data, animate }: CategoryPieChartProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
 
@@ -23,6 +24,7 @@ export default function CategoryPieChart({ data }: CategoryPieChartProps) {
     <ResponsiveContainer width="100%" height={300}>
       <PieChart>
         <Pie
+          isAnimationActive={animate}
           data={data}
           cx="50%"
           cy="50%"

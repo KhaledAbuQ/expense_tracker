@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { format } from 'date-fns'
 import { Category, ExpenseFormData, Expense, AccountType, Visibility } from '../types'
+import { billFrequencies, type BillFrequency, type RecurringBillRequest } from '../lib/recurringBills'
 
 interface ExpenseFormProps {
   categories: Category[]
-  onSubmit: (data: ExpenseFormData) => Promise<void>
+  onSubmit: (data: ExpenseFormData, recurrence?: RecurringBillRequest) => Promise<void>
   onCancel: () => void
   initialData?: Expense
 }
@@ -25,6 +26,9 @@ export default function ExpenseForm({
     account_type: initialData?.account_type || 'bank',
   })
   const [loading, setLoading] = useState(false)
+  const [frequency, setFrequency] = useState<BillFrequency | ''>('')
+  const recurrenceId = useRef<string>()
+  const [error, setError] = useState('')
 
   // Filter categories to only show expense-related ones
   const expenseCategories = categories.filter(
@@ -42,6 +46,9 @@ export default function ExpenseForm({
       member_id: initialData?.member_id || '',
       account_type: initialData?.account_type || 'bank',
     })
+    setFrequency('')
+    recurrenceId.current = undefined
+    setError('')
   }, [initialData])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,8 +56,16 @@ export default function ExpenseForm({
     if (formData.amount <= 0) return
 
     setLoading(true)
+    setError('')
     try {
-      await onSubmit(formData)
+      if (frequency) {
+        recurrenceId.current ??= crypto.randomUUID()
+        await onSubmit(formData, { id: recurrenceId.current, frequency })
+      } else {
+        await onSubmit(formData)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save this expense. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -58,6 +73,7 @@ export default function ExpenseForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
       <div>
         <label htmlFor="amount" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
           Amount *
@@ -156,8 +172,27 @@ export default function ExpenseForm({
         />
       </div>
 
+      {!initialData && (
+        <div>
+          <label htmlFor="expense-repeat" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Repeat</label>
+          <select
+            id="expense-repeat"
+            value={frequency}
+            onChange={event => setFrequency(event.target.value as BillFrequency | '')}
+            className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-4 py-2 focus:ring-2 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+          >
+            <option value="">Does not repeat</option>
+            {Object.entries(billFrequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+      )}
+
       <p className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/80 p-2.5 rounded-lg">
-        This expense will be deducted from your {formData.account_type === 'bank' ? 'bank account' : 'cash'} balance.
+        {frequency
+          ? 'This bill repeats from the selected date. Entries are added when the app syncs.'
+          : initialData?.recurring_bill_id
+            ? 'Changes apply to this occurrence. Manage the schedule under Recurring bills.'
+            : `This expense will be deducted from your ${formData.account_type === 'bank' ? 'bank account' : 'cash'} balance.`}
       </p>
 
       <div className="flex gap-3 pt-4">
@@ -173,7 +208,7 @@ export default function ExpenseForm({
           disabled={loading || formData.amount <= 0}
           className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {loading ? 'Saving...' : initialData ? 'Update' : 'Add Expense'}
+          {loading ? 'Saving...' : initialData ? 'Update' : frequency ? 'Add recurring bill' : 'Add Expense'}
         </button>
       </div>
     </form>

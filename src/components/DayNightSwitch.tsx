@@ -152,7 +152,7 @@ export default function DayNightSwitch({ dark, onToggle, className = '' }: DayNi
                   '--pixel-scatter-y': `${12 + Math.sin(angle) * radius}px`,
                   '--pixel-opacity': index < current.length ? 1 : 0,
                   '--pixel-from-opacity': index < previous.length ? 1 : 0,
-                  animationDelay: `${index % 9 * 9}ms`,
+                  animationDelay: `${index % 6 * 6}ms`,
                 } as CSSProperties
                 return <rect key={index} width="0.78" height="0.78" rx="0.08" style={style} />
               })}

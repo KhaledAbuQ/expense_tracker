@@ -4,8 +4,9 @@ import RapidTapPeek from '../components/RapidTapPeek'
 import { SAVINGS_PLAN_CHANGED, readSavingsPlan } from '../lib/savingsPlan'
 import { useGoldPrice } from '../hooks/useGoldPrice'
 import { calculateGoldFineGrams, valueOfFineGrams } from '../lib/gold'
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, type CSSProperties } from 'react'
 import { App as NativeApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import { addDays, format, startOfMonth, startOfWeek, subMonths } from 'date-fns'
 import {
   LogOut,
@@ -36,6 +37,8 @@ import { useCategories } from '../hooks/useCategories'
 import { useIncome } from '../hooks/useIncome'
 import { useTransfers } from '../hooks/useTransfers'
 import ExpenseForm from '../components/ExpenseForm'
+import RecurringBills from '../components/RecurringBills'
+import { createRecurringBill, type RecurringBillRequest } from '../lib/recurringBills'
 import BankSmsTrackerModal from '../components/BankSmsTrackerModal'
 import IncomePage from './Income'
 import TransfersPage from './Transfers'
@@ -73,7 +76,13 @@ import type { Expense, ExpenseFormData, IncomeFormData } from '../types'
 type MobileTab = 'home' | 'expenses' | 'income' | 'more'
 type MoreSubView = 'root' | 'transfers' | 'savings' | 'categories' | 'members' | 'server'
 
-const MOBILE_TAB_ORDER: MobileTab[] = ['home', 'expenses', 'income', 'more']
+const MOBILE_TABS = [
+  { id: 'home', label: 'Home', Icon: Home },
+  { id: 'expenses', label: 'Expenses', Icon: Receipt },
+  { id: 'income', label: 'Income', Icon: TrendingUp },
+  { id: 'more', label: 'More', Icon: Settings },
+] as const
+const MOBILE_TAB_ORDER = MOBILE_TABS.map(tab => tab.id)
 
 export default function Mobile({
   standalone = false,
@@ -87,13 +96,9 @@ export default function Mobile({
   const [moreSubView, setMoreSubView] = useState<MoreSubView>('root')
   const mobilePagerRef = useRef<HTMLDivElement>(null)
   const mobilePageRefs = useRef<Array<HTMLElement | null>>([])
-  const pagerScrollFrame = useRef<number | null>(null)
-  const pagerScrollDriven = useRef(false)
+  const [tabTapped, setTabTapped] = useState(false)
   const [mobilePagerHeight, setMobilePagerHeight] = useState<number>()
 
-  useLayoutEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-  }, [moreSubView])
   const [adding, setAdding] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
   const [period, setPeriod] = useState<'month' | 'last-month' | 'week'>('month')
@@ -101,6 +106,7 @@ export default function Mobile({
   const [online, setOnline] = useState(navigator.onLine)
   const [saveError, setSaveError] = useState('')
   const [smsModalOpen, setSmsModalOpen] = useState(false)
+  const [recurringBillsOpen, setRecurringBillsOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [smsModalTab, setSmsModalTab] = useState<'pending' | 'settings'>('pending')
   const [savingsGoalRequested, setSavingsGoalRequested] = useState(0)
@@ -109,6 +115,7 @@ export default function Mobile({
   const navigateToTab = useCallback((nextTab: MobileTab, afterNavigate?: () => void) => {
     setReportOpen(false)
     setMoreSubView('root')
+    setTabTapped(true)
     setActiveTab(nextTab)
     afterNavigate?.()
   }, [])
@@ -116,29 +123,27 @@ export default function Mobile({
   const handlePagerScroll = () => {
     const pager = mobilePagerRef.current
     if (!pager || pager.clientWidth === 0) return
-    if (pagerScrollFrame.current !== null) window.cancelAnimationFrame(pagerScrollFrame.current)
-    pagerScrollFrame.current = window.requestAnimationFrame(() => {
-      const index = Math.max(0, Math.min(MOBILE_TAB_ORDER.length - 1, Math.round(pager.scrollLeft / pager.clientWidth)))
-      setActiveTab(current => {
-        if (current === MOBILE_TAB_ORDER[index]) return current
-        pagerScrollDriven.current = true
-        return MOBILE_TAB_ORDER[index]
-      })
-    })
+    const index = Math.round(pager.scrollLeft / pager.clientWidth)
+    const tab = MOBILE_TAB_ORDER[index]
+    if (!tab || tab === activeTab || Math.abs(pager.scrollLeft - index * pager.clientWidth) > 1) return
+    setTabTapped(false)
+    setActiveTab(tab)
   }
 
   useLayoutEffect(() => {
     const pager = mobilePagerRef.current
     if (!pager) return
-    if (pagerScrollDriven.current) {
-      pagerScrollDriven.current = false
-      return
-    }
-    pager.scrollTo({
-      left: MOBILE_TAB_ORDER.indexOf(activeTab) * pager.clientWidth,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    const activeIndex = MOBILE_TAB_ORDER.indexOf(activeTab)
+    mobilePageRefs.current.forEach((page, index) => {
+      if (page) page.inert = index !== activeIndex
     })
+    const left = activeIndex * pager.clientWidth
+    if (Math.abs(pager.scrollLeft - left) > 1) pager.scrollTo({ left, behavior: 'instant' })
   }, [activeTab, member, profileLoading])
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [activeTab, moreSubView, adding, editingExpense])
 
   useLayoutEffect(() => {
     const page = mobilePageRefs.current[MOBILE_TAB_ORDER.indexOf(activeTab)]
@@ -148,7 +153,7 @@ export default function Mobile({
     const observer = new ResizeObserver(updateHeight)
     observer.observe(page)
     return () => observer.disconnect()
-  }, [activeTab, moreSubView, adding, editingExpense])
+  }, [activeTab, member, profileLoading])
 
   const { price: widgetGoldPrice, history: goldHistory, loading: goldLoading, refreshing: goldRefreshing, error: goldError, refresh: refreshGold } = useGoldPrice()
 
@@ -230,6 +235,8 @@ export default function Mobile({
     const backListener = NativeApp.addListener('backButton', () => {
       if (smsModalOpen) {
         setSmsModalOpen(false)
+      } else if (recurringBillsOpen) {
+        setRecurringBillsOpen(false)
       } else if (reportOpen) {
         setReportOpen(false)
       } else if (adding || editingExpense) {
@@ -246,7 +253,7 @@ export default function Mobile({
     return () => {
       void backListener.then((handle) => handle.remove())
     }
-  }, [standalone, adding, editingExpense, moreSubView, activeTab, smsModalOpen, reportOpen])
+  }, [standalone, adding, editingExpense, moreSubView, activeTab, smsModalOpen, recurringBillsOpen, reportOpen])
 
   // Resume listener to auto-refresh expenses on foregrounding
   useEffect(() => {
@@ -272,6 +279,7 @@ export default function Mobile({
 
   // Handle widget shortcuts on cold launch and while the app is running.
   useEffect(() => {
+    if (!Capacitor.isPluginAvailable('ExpenseWidget')) return
     const openWidgetAction = (action: string | null) => {
       if (!action) return
       setReportOpen(false)
@@ -373,7 +381,7 @@ export default function Mobile({
     }
   }
 
-  const saveExpense = async (data: ExpenseFormData) => {
+  const saveExpense = async (data: ExpenseFormData, recurrence?: RecurringBillRequest) => {
     setSaveError('')
     if (!member || !navigator.onLine) {
       setSaveError('Connect to the internet and load your profile before saving.')
@@ -383,14 +391,18 @@ export default function Mobile({
       if (editingExpense) {
         const { member_id: _ignored, ...editable } = data
         await updateExpense(editingExpense.id, editable)
+      } else if (recurrence) {
+        await createRecurringBill(data, recurrence)
       } else {
         await addExpense({ ...data, member_id: member.id })
       }
       setAdding(false)
       setEditingExpense(null)
       await fetchExpenses()
-    } catch {
-      setSaveError('Could not save your expense. Your entries are still here; please try again.')
+    } catch (err) {
+      setSaveError(recurrence && err instanceof Error
+        ? err.message
+        : 'Could not save your expense. Your entries are still here; please try again.')
     }
   }
 
@@ -561,7 +573,7 @@ export default function Mobile({
             </button>
           </div>
         ) : (
-          <div ref={mobilePagerRef} className="mobile-page-pager" onScroll={handlePagerScroll} style={mobilePagerHeight ? { height: mobilePagerHeight } : undefined}>
+          <div ref={mobilePagerRef} className="mobile-page-pager" data-tab-tapped={tabTapped || undefined} onScroll={handlePagerScroll} style={mobilePagerHeight ? { height: mobilePagerHeight } : undefined}>
             <div className="mobile-page-track">
             <section ref={element => { mobilePageRefs.current[0] = element }} className="mobile-swipe-page monetra-home-screen" aria-hidden={activeTab !== 'home'}>
             <MobileHome
@@ -576,6 +588,7 @@ export default function Mobile({
               onOpenReport={() => setReportOpen(true)}
               onCloseReport={() => setReportOpen(false)}
               onAdd={() => navigateToTab('expenses', () => { setSaveError(''); setEditingExpense(null); setAdding(true) })}
+              onEditBill={bill => navigateToTab('expenses', () => { setSaveError(''); setEditingExpense(bill); setAdding(false) })}
               onExpenses={() => navigateToTab('expenses')}
               onIncome={() => navigateToTab('income')}
               onSavings={() => navigateToTab('more', () => { setSavingsGoalRequested(0); setMoreSubView('savings') })}
@@ -588,7 +601,7 @@ export default function Mobile({
             <section ref={element => { mobilePageRefs.current[1] = element }} className={`mobile-swipe-page ${adding || editingExpense ? 'monetra-tool-screen' : 'monetra-expenses-screen'}`} aria-hidden={activeTab !== 'expenses'}>
                 {(adding || editingExpense) && mobileHeader('expenses')}
                 {adding || editingExpense ? (
-                  <section className="rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+                  <section className="pocket-panel-enter rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
                     <button
                       onClick={() => {
                         setAdding(false)
@@ -650,6 +663,7 @@ export default function Mobile({
                     onVisibility={setVisibility}
                     onRefresh={() => void fetchExpenses()}
                     onAdd={() => { setSaveError(''); setEditingExpense(null); setAdding(true) }}
+                    onManageRecurring={() => setRecurringBillsOpen(true)}
                     onEdit={expense => { setSaveError(''); setEditingExpense(expense); setAdding(false) }}
                     onReview={() => { setSmsModalTab('pending'); setSmsModalOpen(true) }}
                     onSettings={() => navigateToTab('more')}
@@ -849,7 +863,7 @@ export default function Mobile({
                             if (enabled) feedback()
                           }} className="flex h-11 w-14 shrink-0 items-center justify-center">
                             <span className={`relative block h-7 w-12 rounded-full ${hapticsEnabled ? 'bg-[#1b1c1f]' : 'bg-gray-200'}`}>
-                              <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${hapticsEnabled ? 'left-6' : 'left-1'}`} />
+                              <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white motion-safe:transition-transform ${hapticsEnabled ? 'translate-x-5' : ''}`} />
                             </span>
                           </button>
                         </div>
@@ -1032,24 +1046,23 @@ export default function Mobile({
       {/* Sleek Minimalist Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="pocket-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-2 py-1.5 safe-area-pb shadow-lg"
+        className="pocket-bottom-nav fixed inset-x-0 bottom-0 z-40 safe-area-pb"
       >
-        <div className="monetra-nav-inner mx-auto flex max-w-lg items-center justify-between"><div className="monetra-nav-capsule">
-          <button type="button" aria-label="Home" aria-current={activeTab === 'home' ? 'page' : undefined} onClick={() => navigateToTab('home')} className={`flex flex-1 flex-col items-center justify-center py-1 transition-colors ${activeTab === 'home' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-            <Home className="w-5 h-5" /><span className="mt-1 text-[10px]">Home</span>
-          </button>
-          <button type="button" aria-label="Expenses" aria-current={activeTab === 'expenses' ? 'page' : undefined} onClick={() => navigateToTab('expenses')} className={`flex flex-1 flex-col items-center justify-center py-1 transition-colors ${activeTab === 'expenses' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-            <Receipt className="w-5 h-5" /><span className="mt-1 text-[10px]">Expenses</span>
-          </button>
-          <button type="button" aria-label="Income" aria-current={activeTab === 'income' ? 'page' : undefined} onClick={() => navigateToTab('income')} className={`flex flex-1 flex-col items-center justify-center py-1 transition-colors ${activeTab === 'income' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-            <TrendingUp className="w-5 h-5" /><span className="mt-1 text-[10px]">Income</span>
-          </button>
+        <div className="monetra-nav-inner mx-auto flex max-w-lg">
+          <div className="monetra-nav-capsule" style={{ '--active-nav-index': MOBILE_TAB_ORDER.indexOf(activeTab) } as CSSProperties}>
+            {MOBILE_TABS.map(({ id, label, Icon }) => (
+              <button key={id} type="button" aria-label={label} aria-current={activeTab === id ? 'page' : undefined} onClick={() => navigateToTab(id)} className="flex items-center justify-center">
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         </div>
       </nav>
 
       <MoneyMascot />
       <RapidTapPeek />
+      <RecurringBills open={recurringBillsOpen} onClose={() => setRecurringBillsOpen(false)} />
 
       {/* Bank SMS Auto-Tracking & Approvals Modal */}
       <BankSmsTrackerModal

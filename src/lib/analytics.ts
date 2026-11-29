@@ -1,6 +1,6 @@
 import { addDays, addMonths, differenceInCalendarDays, endOfMonth, format, startOfDay, startOfMonth, startOfWeek, startOfYear, subDays, subMonths } from 'date-fns'
 import { DateRange, Expense, Income } from '../types'
-import { parseDateOnly } from './utils'
+import { parseDateOnly, calculateTotalExpenses } from './utils'
 
 export type Horizon = 'month' | 'last-month' | '3-months' | '6-months' | '12-months' | 'year' | 'all' | 'custom'
 export type Aggregation = 'day' | 'week' | 'month'
@@ -21,6 +21,18 @@ export function previousRange(range: DateRange): DateRange {
 export function withinRange<T extends { date: string }>(rows: T[], range: DateRange): T[] {
   const start = format(range.start, 'yyyy-MM-dd'), end = format(range.end, 'yyyy-MM-dd')
   return rows.filter(row => row.date >= start && row.date <= end)
+}
+export function recentSpendingMonths(expenses: Expense[], now = new Date()) {
+  const today = format(now, 'yyyy-MM-dd')
+  return Array.from({ length: 6 }, (_, index) => {
+    const month = subMonths(startOfMonth(now), 5 - index)
+    const key = format(month, 'yyyy-MM')
+    return {
+      key,
+      label: format(month, 'MMM'),
+      amount: calculateTotalExpenses(expenses.filter(row => row.date <= today && row.date.startsWith(key))),
+    }
+  })
 }
 export function percentChange(current: number, previous: number): string {
   if (previous === 0) return current === 0 ? 'No change' : 'No prior spending'

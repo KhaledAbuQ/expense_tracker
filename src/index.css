@@ -119,6 +119,11 @@ body {
 .monetra-action-strip { display: flex; gap: 9px; padding: 15px 16px; background: linear-gradient(110deg, #303031, #202021); overflow-x: auto; scrollbar-width: none; }
 .mobile-client .monetra-action-strip button { min-height: 40px; white-space: nowrap; flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 24px; border: 1px solid #565658; background: linear-gradient(#363637, #272728); box-shadow: inset 0 0 0 3px #ffffff05, 0 2px 3px #00000020; font-size: 12px; color: white; }
 .monetra-action-strip button > span { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #ffffff16; width: 25px; height: 25px; }
+@media (max-width: 360px) {
+  .monetra-action-strip { gap: 6px; padding-inline: 12px; }
+  .mobile-client .monetra-action-strip button { flex: 1 1 0; min-width: 0; gap: 4px; padding-inline: 5px; font-size: 11px; }
+  .monetra-action-strip button > span { width: 22px; height: 22px; }
+}
 .monetra-activity { background: var(--pocket-paper); border-radius: 26px 26px 0 0; padding: 6px 16px 28px; min-height: 300px; }
 .monetra-sheet-handle { width: 39px; height: 4px; border-radius: 10px; background: #dedee0; margin: 0 auto 17px; }
 .mobile-client .monetra-category-review { display: flex; align-items: center; width: 100%; gap: 12px; border: 1px solid var(--pocket-line); background: #fafafa; padding: 12px 10px; border-radius: 15px; text-align: left; margin-bottom: 12px; }
@@ -302,7 +307,7 @@ body {
 .mobile-report-panel-heading h2 { font-size: 30px; font-weight: 650; letter-spacing: -1px; margin-top: 3px; }
 .mobile-report-panel-heading small { display: block; font-size: 11px; color: var(--pocket-muted); margin-top: 8px; }
 .mobile-report-months .monetra-bars { height: 230px; padding-bottom: 22px; }
-.mobile-report-months .monetra-bar-track { height: 184px; }
+.mobile-report-months .animated-spending-bars { --spending-track-height: 184px; }
 .mobile-report-categories { padding: 20px 16px 12px; }
 .mobile-report-categories h2 { font-size: 17px; font-weight: 600; }
 .mobile-report-categories > p { color: var(--pocket-muted); font-size: 12px; margin: 4px 0 12px; }
@@ -330,14 +335,14 @@ body {
 .dark .biometric-lock-error { border-color: #62413f; background: #422c26; color: #ffaaa1; }
 @keyframes biometric-pulse { 0% { transform: scale(.8); opacity: .12; } 80%, 100% { transform: scale(1.45); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .biometric-lock-pulse { animation: none; } }
-.money-mascot { position: fixed; z-index: 80; right: 18px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: min(210px, calc(100vw - 36px)); border-radius: 24px; background: #b58bfa; color: #20162e; box-shadow: 0 12px 40px #00000030; animation: money-mascot-pop 700ms cubic-bezier(.2,.8,.25,1) both; pointer-events: none; }
+.money-mascot { position: fixed; z-index: 80; right: 18px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: min(210px, calc(100vw - 36px)); border-radius: 24px; background: #b58bfa; color: #20162e; box-shadow: 0 12px 40px #00000030; animation: money-mascot-pop 420ms cubic-bezier(.2,.8,.25,1) both; pointer-events: none; }
 .money-mascot > img { display: block; width: 100%; border-radius: 24px 24px 0 0; }
 .money-mascot > div[role="status"] { padding: 0 16px 16px; text-align: center; }
 .money-mascot strong { display: block; font-size: 15px; font-weight: 700; }
 .money-mascot span { display: block; font-size: 18px; font-weight: 650; margin-top: 4px; }
 .mobile-client .money-mascot-dismiss { position: absolute; top: 7px; right: 7px; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #ffffffa0; color: #20162e; pointer-events: auto; }
 .money-mascot-sparkles { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
-.money-mascot-sparkles i { position: absolute; left: calc(10% + var(--spark-index) * 12%); top: -8px; width: 5px; height: 9px; background: #fff4ad; border-radius: 2px; animation: money-mascot-confetti 1600ms calc(var(--spark-index) * 100ms) ease-out both; }
+.money-mascot-sparkles i { position: absolute; left: calc(10% + var(--spark-index) * 12%); top: -8px; width: 5px; height: 9px; background: #fff4ad; border-radius: 2px; animation: money-mascot-confetti 1050ms calc(var(--spark-index) * 55ms) ease-out both; }
 .money-mascot-sparkles i:nth-child(even) { background: #78e29d; }
 @keyframes money-mascot-pop { 0% { opacity: 0; transform: translateY(90px) scale(.45) rotate(-9deg); } 55% { opacity: 1; transform: translateY(-12px) scale(1.06) rotate(3deg); } 78% { transform: translateY(4px) scale(.98) rotate(-1deg); } 100% { transform: translateY(0) scale(1) rotate(0); } }
 @keyframes money-mascot-confetti { 0% { opacity: 0; transform: translateY(0) rotate(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(230px) rotate(280deg); } }
@@ -428,13 +433,48 @@ body {
 .monetra-home-screen .monetra-activity { flex: 1; padding-bottom: max(100px, calc(84px + env(safe-area-inset-bottom, 0px))); border-radius: 26px 26px 0 0; }
 
 
-/* A distinct capsule stays visible against both white and dark cards. */
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #e3e7ff; border: 1px solid #b7bfe8; box-shadow: 0 5px 20px #24264c22, inset 0 1px 0 #ffffff99; }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button { color: #626887; }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: #24252a; color: #ffffff; box-shadow: 0 2px 5px #00000018; }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #393b48; border-color: #666b82; box-shadow: 0 5px 22px #00000066, inset 0 1px 0 #ffffff12; }
+/* An opaque capsule keeps the controls legible over every screen. */
+.mobile-client .pocket-bottom-nav {
+  background: transparent;
+  padding-bottom: max(18px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+  pointer-events: none;
+}
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule {
+  position: relative;
+  pointer-events: auto;
+  background: #f0f1fa;
+  border: 1px solid #d9dced;
+  box-shadow: 0 6px 20px #24264c24, inset 0 1px 0 #fff;
+}
+.monetra-nav-capsule::before {
+  content: '';
+  position: absolute;
+  inset: 5px auto 5px 5px;
+  width: calc((100% - 22px) / 4);
+  border-radius: 18px;
+  background: #24252a;
+  pointer-events: none;
+  transform: translateX(calc(var(--active-nav-index, 0) * (100% + 4px)));
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1);
+}
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule button {
+  position: relative;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: #565d79;
+  touch-action: manipulation;
+  transition: color 120ms ease-out, transform 120ms ease-out;
+}
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule button span { font-size: 11px; line-height: 1; }
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: transparent; color: #fff; font-weight: 600; box-shadow: none; }
+.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #30313a; border-color: #515568; box-shadow: 0 6px 20px #0006; }
+.dark .monetra-nav-capsule::before { background: #f4f5fa; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { color: #c6cada; }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: #f4f5fa; color: #18191b; }
+.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: transparent; color: #18191b; }
+@media (prefers-reduced-motion: reduce) {
+  .monetra-nav-capsule::before, .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { transition: none; }
+}
 .home-report-page { padding-bottom: max(100px, calc(84px + env(safe-area-inset-bottom, 0px))); }
 .monetra-home-screen .home-report-page { padding-bottom: max(100px, calc(84px + env(safe-area-inset-bottom, 0px))); }
 .home-report-page .mobile-report-header { padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 12px); }
@@ -452,53 +492,50 @@ html.pocket-native-document, html.pocket-native-document body, html.pocket-nativ
 html.pocket-native-document.dark, html.pocket-native-document.dark body, html.pocket-native-document.dark #root { background: #181818; }
 .mobile-client { transition-property: none; }
 
-/* Smooth bar growth and the selected value marker from the video reference. */
-.animated-spending-bars { position: relative; }
-.animated-spending-bars .monetra-bar { position: relative; overflow: hidden; transition: height 850ms cubic-bezier(.22, 1, .36, 1), background 300ms ease, box-shadow 300ms ease; }
-.monetra-bar-marker { position: absolute; width: 9px; height: 9px; border-radius: 50%; top: 8px; left: 50%; transform: translateX(-50%) scale(.5); background: #fff; box-shadow: 0 2px 5px #2848f244; opacity: 0; transition: opacity 250ms ease, transform 450ms cubic-bezier(.22, 1, .36, 1); }
-.bars-visible .is-selected .monetra-bar-marker { opacity: 1; transform: translateX(-50%) scale(1); }
-.monetra-value-guide { position: absolute; left: 18px; right: 18px; z-index: 1; border-bottom: 1px dashed #929bd455; pointer-events: none; transition: bottom 850ms cubic-bezier(.22, 1, .36, 1); }
-.monetra-value-guide > span { position: absolute; left: 0; bottom: 3px; color: var(--pocket-accent); font-size: 10px; font-weight: 600; background: var(--pocket-paper); padding-right: 5px; }
-@media (prefers-reduced-motion: reduce) { .animated-spending-bars .monetra-bar, .monetra-bar-marker, .monetra-value-guide { transition: none; } }
-
-/* Tiny translucent bubbles drift inside the selected blue bar. */
-.monetra-bar-bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
-.monetra-bar-bubble { position: absolute; bottom: -6px; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #ffffffbb, #ffffff18 65%); box-shadow: 0 0 3px #ffffff35; opacity: 0; animation: monetra-bubble-rise 3s linear infinite; }
-.monetra-bar-marker { z-index: 1; }
-@keyframes monetra-bubble-rise {
-  0% { transform: translate3d(0, 0, 0) scale(.65); opacity: 0; }
-  15% { opacity: .55; }
-  55% { transform: translate3d(3px, calc(var(--bubble-rise) * -.55), 0) scale(1); opacity: .4; }
-  85% { opacity: .3; }
-  100% { transform: translate3d(-2px, calc(var(--bubble-rise) * -1), 0) scale(.7); opacity: 0; }
+/* Bars and the selection guide animate without changing layout. */
+.animated-spending-bars { position: relative; --spending-track-height: 154px; }
+.animated-spending-bars .monetra-bar-track { height: var(--spending-track-height); }
+.animated-spending-bars .monetra-bar {
+  position: relative;
+  overflow: hidden;
+  transform-origin: center bottom;
+  animation: pocket-bar-enter 260ms var(--bar-delay, 0ms) cubic-bezier(.2, .8, .2, 1) backwards;
 }
-@media (prefers-reduced-motion: reduce) { .monetra-bar-bubble { animation: none; display: none; } }
-
-/* Frosted navigation keeps the scrolling cards visible through the capsule. */
-.mobile-client .pocket-bottom-nav { background: transparent; }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule {
-  background: rgba(226, 231, 255, .18);
-  border: 1px solid rgba(255, 255, 255, .82);
-  -webkit-backdrop-filter: blur(12px) saturate(145%);
-  backdrop-filter: blur(12px) saturate(145%);
-  box-shadow: 0 7px 24px #24264c20, inset 0 1px 0 #ffffffdd, inset 0 -1px 0 #919cc533;
+@keyframes pocket-bar-enter { from { transform: scaleY(.1); opacity: .55; } }
+.monetra-bar-marker {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  transform: translateX(-50%) scale(.5);
+  transition: opacity 120ms ease-out, transform 160ms ease-out;
 }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
-  background: rgba(36, 37, 42, .88);
-  box-shadow: 0 2px 8px #00000020, inset 0 1px 0 #ffffff20;
+.is-selected .monetra-bar-marker { opacity: 1; transform: translateX(-50%) scale(1); }
+.monetra-value-guide {
+  position: absolute;
+  inset: 0 18px auto;
+  z-index: 1;
+  height: var(--spending-track-height);
+  pointer-events: none;
+  transition: transform 150ms cubic-bezier(.2, .8, .2, 1);
 }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule {
-  background: rgba(57, 59, 72, .16);
-  border-color: rgba(190, 195, 221, .35);
-  box-shadow: 0 7px 24px #00000045, inset 0 1px 0 #ffffff30, inset 0 -1px 0 #ffffff0d;
+.monetra-value-guide::before { content: ''; display: block; border-top: 1px dashed #929bd455; }
+.monetra-value-guide > span {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  color: var(--pocket-accent);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--pocket-paper);
+  padding-right: 5px;
 }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
-  background: rgba(244, 245, 250, .88);
-  box-shadow: 0 2px 8px #00000025, inset 0 1px 0 #ffffffcc;
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #e3e7ff; }
-  .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #393b48; }
+@media (prefers-reduced-motion: reduce) {
+  .animated-spending-bars .monetra-bar { animation: none; }
+  .monetra-bar-marker, .monetra-value-guide { transition: none; }
 }
 
 /* Softer dark surfaces distinguish cards without a bright separator strip. */
@@ -523,6 +560,8 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
 .dark .monetra-bar { background: linear-gradient(#666988, #484d70); border-color: #777b9d; }
 .dark .is-selected .monetra-bar { background: linear-gradient(135deg, #bac5ff, #7185fa 38%, #3655e7); border-color: #8d9efc; }
 .dark .monetra-stat-aside strong { color: #6cd6a6; }
+.monetra-stat-aside strong.is-negative { color: #b42335; }
+.dark .monetra-stat-aside strong.is-negative { color: #ff9daa; }
 .dark .monetra-transaction, .dark .bills-expense-list > li { border-color: #303030; }
 .dark .mobile-client .pocket-bottom-nav { background: transparent; }
 .dark .mobile-client .monetra-home-insights button:first-child { background: #f2f3fa; border-color: #ffffffb0; color: #23252c; box-shadow: 0 3px 12px #00000012; }
@@ -547,11 +586,11 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
 .bills-month-days .bills-calendar-day { flex: 0 0 39px; }
 
 /* Lift the chosen date, then settle at a slightly larger size. */
-.mobile-client .bills-calendar-day button { transition: transform 220ms ease, box-shadow 220ms ease; }
-.mobile-client .bills-calendar-day button.is-day-selected { transform: scale(1.08); animation: bills-day-jump 480ms cubic-bezier(.22, 1, .36, 1); box-shadow: 0 4px 9px #00000022; }
+.mobile-client .bills-calendar-day button { transition: transform 140ms ease-out; }
+.mobile-client .bills-calendar-day button.is-day-selected { transform: scale(1.04); animation: bills-day-jump 200ms cubic-bezier(.2, .8, .2, 1); box-shadow: 0 4px 9px #00000022; }
 
 .bills-calendar { padding-top: 20px; padding-bottom: 14px; }
-@media (prefers-reduced-motion: reduce) { .mobile-client .bills-calendar-day button.is-day-selected { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mobile-client .bills-calendar-day button { animation: none; transition: none; } .mobile-client .bills-calendar-day button.is-day-selected { transform: none; } }
 
 /* Small, non-interactive character peeking from the app's top edge. */
 .rapid-tap-peek {
@@ -569,14 +608,14 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
 
 .monetra-bars-caption { margin: -8px 16px 10px; text-align: center; font-size: 7px; line-height: 1.4; color: #8b5cf6; }
 .monetra-bar-track { position: relative; }
-.is-bursting .monetra-bar { animation: monetra-bar-pop 1s ease-in-out; transform-origin: center bottom; }
+.animated-spending-bars .is-bursting .monetra-bar { animation: pocket-bar-enter 260ms var(--bar-delay, 0ms) cubic-bezier(.2, .8, .2, 1) backwards, monetra-bar-pop 500ms ease-in-out; transform-origin: center bottom; }
 .monetra-bar-burst { position: absolute; left: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; }
-.monetra-bar-burst i { position: absolute; width: 5px; height: 8px; border-radius: 2px; background: #7185fa; animation: monetra-bar-fragment 950ms ease-out both; }
+.monetra-bar-burst i { position: absolute; width: 5px; height: 8px; border-radius: 2px; background: #7185fa; animation: monetra-bar-fragment 520ms ease-out both; }
 .monetra-bar-burst i:nth-child(3n) { background: #c4ceff; }
 @keyframes monetra-bar-pop {
   0% { transform: scale(1); opacity: 1; }
   15% { transform: scale(1.12, .92); opacity: 1; }
-  28%, 62% { transform: scale(.15); opacity: 0; }
+  35% { transform: scale(.65); opacity: .4; }
   85% { transform: scale(1.04); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
@@ -585,29 +624,37 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
   22% { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-rotate)) scale(.4); }
 }
-@media (prefers-reduced-motion: reduce) { .is-bursting .monetra-bar { animation: none; } .monetra-bar-burst { display: none; } }
+@media (prefers-reduced-motion: reduce) { .animated-spending-bars .is-bursting .monetra-bar { animation: none; } .monetra-bar-burst { display: none; } }
 
 .dark .monetra-bars-caption { color: #bba0ff; }
 
 @keyframes bills-day-jump {
-  0% { transform: translateY(0) scale(1); }
-  28% { transform: translateY(-8px) scale(1.1); }
-  58% { transform: translateY(1px) scale(1.06); }
-  80% { transform: translateY(-2px) scale(1.09); }
-  100% { transform: translateY(0) scale(1.08); }
-}
-@keyframes app-screen-enter {
-  from { opacity: 0; transform: translate3d(var(--app-screen-start-x, 0), 0, 0) scale(.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { transform: scale(.96); }
+  55% { transform: scale(1.09); }
+  to { transform: scale(1.04); }
 }
 
-.app-screen-enter {
-  --app-screen-start-x: 28px;
-  animation: app-screen-enter 360ms cubic-bezier(.22, 1, .36, 1) both;
-  transform-origin: center top;
-  will-change: opacity, transform;
+@keyframes app-screen-enter {
+  from { opacity: .65; transform: translateX(var(--app-screen-start-x)); }
 }
-.app-screen-enter-backward { --app-screen-start-x: -32px; }
+.app-screen-enter {
+  --app-screen-start-x: 10px;
+  animation: app-screen-enter 180ms cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.app-screen-enter-backward { --app-screen-start-x: -10px; }
+
+@keyframes pocket-panel-enter {
+  from { opacity: .65; translate: 0 6px; }
+}
+.pocket-panel-enter, .pocket-dialog-panel {
+  animation: pocket-panel-enter 180ms cubic-bezier(.2, .8, .2, 1) backwards;
+}
+@keyframes pocket-fade-in { from { opacity: 0; } }
+.pocket-dialog-backdrop { animation: pocket-fade-in 140ms ease-out backwards; }
+.mobile-page-pager[data-tab-tapped] .mobile-swipe-page[aria-hidden="false"] {
+  animation: pocket-tab-enter 150ms ease-out backwards;
+}
+@keyframes pocket-tab-enter { from { opacity: .82; } }
 
 .mobile-page-pager {
   width: 100%;
@@ -615,10 +662,8 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
-  scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  transition: height 180ms ease-out;
 }
 .mobile-client.mobile-pager-client { padding-top: 0; }
 .mobile-page-pager::-webkit-scrollbar { display: none; }
@@ -639,29 +684,11 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
 .mobile-swipe-page.monetra-expenses-screen { padding-bottom: 0; }
 .dark .mobile-swipe-page:is(.monetra-home-screen, .monetra-expenses-screen) { background: #18181b; }
 
-@keyframes route-view-forward-old { to { opacity: 0; transform: translateX(-5%); } }
-@keyframes route-view-forward-new { from { opacity: 0; transform: translateX(5%); } }
-@keyframes route-view-backward-old { to { opacity: 0; transform: translateX(5%); } }
-@keyframes route-view-backward-new { from { opacity: 0; transform: translateX(-5%); } }
-
-::view-transition-old(root), ::view-transition-new(root) {
-  animation-duration: 300ms;
-  animation-timing-function: cubic-bezier(.22, 1, .36, 1);
-}
-html[data-page-direction="forward"]::view-transition-old(root) { animation-name: route-view-forward-old; }
-html[data-page-direction="forward"]::view-transition-new(root) { animation-name: route-view-forward-new; }
-html[data-page-direction="backward"]::view-transition-old(root) { animation-name: route-view-backward-old; }
-html[data-page-direction="backward"]::view-transition-new(root) { animation-name: route-view-backward-new; }
-
 @media (prefers-reduced-motion: reduce) {
-  .app-screen-enter { animation: none; will-change: auto; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-  .mobile-page-pager { scroll-behavior: auto; transition: none; }
+  .app-screen-enter, .pocket-panel-enter, .pocket-dialog-panel, .pocket-dialog-backdrop,
+  .mobile-page-pager[data-tab-tapped] .mobile-swipe-page[aria-hidden="false"] { animation: none; }
 }
 
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
-  background: #4b5068; color: #f4f4f8; box-shadow: inset 0 1px 0 #ffffff20;
-}
 .bank-notifications .bank-notifications-panel { background: var(--pocket-paper, #fff); color: var(--pocket-ink, #18191b); }
 .bank-notifications .bank-scan-card { background: var(--pocket-lavender, #f0eeff); border-color: var(--pocket-line, #ebebef); }
 .dark .bank-notifications .bank-notifications-panel { background: var(--pocket-paper, #242424); color: var(--pocket-ink, #f4f4f8); }
@@ -703,6 +730,7 @@ html[data-page-direction="backward"]::view-transition-new(root) { animation-name
 .gold-market-note, .gold-market-stale { font-size: 9px; line-height: 1.5; color: var(--gold-muted); }
 .gold-market-stale { color: #b15025; }
 .gold-pot { display: block; width: 100%; max-height: 146px; overflow: visible; pointer-events: none; }
+.mobile-swipe-page[aria-hidden="true"] .gold-pot * { animation-play-state: paused; }
 .gold-pot-body { transform-origin: 80px 120px; animation: gold-pot-bob 3s ease-in-out infinite; }
 .gold-pot-coins { animation: gold-coins-bob 3s ease-in-out infinite; }
 .gold-pot-sparkles { transform-origin: 80px 40px; animation: gold-sparkle 2.1s ease-in-out infinite alternate; }

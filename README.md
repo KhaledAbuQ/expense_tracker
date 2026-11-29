@@ -381,6 +381,11 @@ whichever user actually used it. A custom category no expense or income
 row references is attributed to the household admin; if it cannot be attributed,
 the script prints a `NOTICE` telling you how to find and reassign it.
 
+Run the current schema on each existing Supabase project before creating
+recurring bills. In Expenses, choose **Repeat** when adding a bill. The app
+fills in missed occurrences and the next upcoming one when it syncs online.
+Use **Recurring bills** in Expenses to stop a schedule and keep its past entries.
+
 ## License
 
 This project is for personal/household use.

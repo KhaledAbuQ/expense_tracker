@@ -1,6 +1,6 @@
 import { useRapidTapPeek } from '../hooks/useRapidTapPeek'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { format, startOfMonth, subMonths } from 'date-fns'
+import { format } from 'date-fns'
 import { ArrowDownCircle, BarChart3, ChevronRight, Coins, HandCoins, Plus, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useExpenses } from '../hooks/useExpenses'
@@ -11,7 +11,8 @@ import CategoryIcon from './CategoryIcon'
 import MonthlySpendingBars from './MonthlySpendingBars'
 import MobileFinancialReport from './MobileFinancialReport'
 import GoldPriceCard from './GoldPriceCard'
-import type { GoldPrice } from '../types'
+import { recentSpendingMonths } from '../lib/analytics'
+import type { Expense, GoldPrice } from '../types'
 
 interface Props {
   header: ReactNode
@@ -25,6 +26,7 @@ interface Props {
   onOpenReport: () => void
   onCloseReport: () => void
   onAdd: () => void
+  onEditBill: (bill: Expense) => void
   onExpenses: () => void
   onIncome: () => void
   onSavings: () => void
@@ -32,7 +34,7 @@ interface Props {
   onCategories: () => void
 }
 
-export default function MobileHome({ header, goldPrice, goldHistory, goldLoading, goldRefreshing, goldError, onRefreshGold, reportOpen, onOpenReport, onCloseReport, onAdd, onExpenses, onIncome, onSavings, onTransfers, onCategories }: Props) {
+export default function MobileHome({ header, goldPrice, goldHistory, goldLoading, goldRefreshing, goldError, onRefreshGold, reportOpen, onOpenReport, onCloseReport, onAdd, onEditBill, onExpenses, onIncome, onSavings, onTransfers, onCategories }: Props) {
   const recordMonthTap = useRapidTapPeek()
   const homeRef = useRef<HTMLDivElement>(null)
   const homeScroll = useRef<number | null>(null)
@@ -47,11 +49,7 @@ export default function MobileHome({ header, goldPrice, goldHistory, goldLoading
   const myIncome = income.filter(row => row.member_id === member?.id && row.date <= today)
   const myTransfers = transfers.filter(row => row.member_id === member?.id && row.date <= today)
   const refreshReport = () => { void Promise.all([fetchExpenses(), fetchIncome(), fetchTransfers()]) }
-  const months = Array.from({ length: 6 }, (_, index) => {
-    const date = subMonths(startOfMonth(new Date()), 5 - index)
-    const key = format(date, 'yyyy-MM')
-    return { key, label: format(date, 'MMM'), amount: calculateTotalExpenses(mine.filter(row => row.date.startsWith(key))) }
-  })
+  const months = recentSpendingMonths(mine)
   const bank = calculateIncomeByAccount(myIncome, 'bank') - calculateTotalExpenses(mine.filter(row => row.account_type === 'bank'))
     + transfers.filter(row => row.member_id === member?.id && row.date <= today).reduce((sum, row) => sum + (row.to_account === 'bank' ? Number(row.amount) : 0) - (row.from_account === 'bank' ? Number(row.amount) : 0), 0)
   const monthToDate = mine.filter(row => row.date.startsWith(format(new Date(), 'yyyy-MM')))
@@ -74,17 +72,15 @@ export default function MobileHome({ header, goldPrice, goldHistory, goldLoading
     }
   }, [reportOpen])
 
-  if (reportOpen) return <div ref={homeRef} className="monetra-home home-report-page">
-    <MobileFinancialReport expenses={mine} income={myIncome} transfers={myTransfers} loading={loading} error={error} onRetry={refreshReport} onClose={onCloseReport}>
-      <section className="mobile-report-panel mobile-report-months" aria-label="Monthly spending bars"><div className="mobile-report-panel-heading"><p>Spent in {format(parseDateOnly(`${selectedMonth}-01`), 'MMMM yyyy')}</p><h2>{expensesLoading ? '…' : formatCurrency(months.find(month => month.key === selectedMonth)?.amount || 0)}</h2></div><MonthlySpendingBars months={months} selectedMonth={selectedMonth} onSelect={setSelectedMonth} /></section>
-    </MobileFinancialReport>
+  if (reportOpen) return <div ref={homeRef} className="monetra-home home-report-page pocket-panel-enter">
+    <MobileFinancialReport expenses={expenses} income={income} transfers={myTransfers} memberId={member?.id} selectedMonth={selectedMonth} onSelectMonth={setSelectedMonth} loading={loading} error={error} onRetry={refreshReport} onClose={onCloseReport} />
   </div>
   return <div className="monetra-home">
     <section className="monetra-overview" aria-label="Spending overview">
       {header}
       <div className="monetra-stat">
         <div><p>Spent in {format(parseDateOnly(`${selectedMonth}-01`), 'MMMM')}</p><h1>{loading ? '…' : formatCurrency(months.find(month => month.key === selectedMonth)?.amount || 0)}</h1></div>
-        <div className="monetra-stat-aside"><span>Bank account</span><strong>{loading ? '…' : formatCurrency(bank)}</strong><small>Current balance</small></div>
+        <div className="monetra-stat-aside"><span>Bank account</span><strong className={bank < 0 ? 'is-negative' : undefined}>{loading ? '…' : formatCurrency(bank)}</strong><small>Current balance</small></div>
       </div>
       {error && <p role="alert" className="monetra-data-error">Could not load your finances. Open your report to retry.</p>}
       <MonthlySpendingBars months={months} selectedMonth={selectedMonth} onSelect={month => { recordMonthTap(1000); setSelectedMonth(month) }} />
@@ -109,9 +105,9 @@ export default function MobileHome({ header, goldPrice, goldHistory, goldLoading
         </div>
         <div className="monetra-upcoming-heading"><h2>Upcoming bills</h2><span>All future dates</span></div>
         {upcoming.length === 0 ? <div className="monetra-empty"><p>No upcoming bills</p><button type="button" onClick={onAdd}><Plus size={16} /> Add a bill</button></div> : <div className="monetra-upcoming-bills">
-          {upcoming.map((row, index) => <button type="button" key={row.id} onClick={onExpenses} className="monetra-transaction">
+          {upcoming.map((row, index) => <button type="button" key={row.id} onClick={() => onEditBill(row)} className="monetra-transaction">
             <span className={`monetra-transaction-icon tint-${index % 4}`}><CategoryIcon name={row.category?.icon || 'shopping-bag'} className="h-[19px] w-[19px]" /></span>
-            <span className="monetra-transaction-name"><strong>{row.description || row.category?.name || 'Upcoming bill'}</strong><small>{format(parseDateOnly(row.date), 'MMM d, yyyy')} · {row.category?.name || 'Uncategorized'}</small></span>
+            <span className="monetra-transaction-name"><strong>{row.description || row.category?.name || 'Upcoming bill'}</strong><small>{format(parseDateOnly(row.date), 'MMM d, yyyy')} · {row.recurring_bill_id ? 'Recurring' : row.category?.name || 'Uncategorized'}</small></span>
             <span className="monetra-transaction-amount expense"><strong><ArrowDownCircle size={10} />{formatCurrency(Number(row.amount))}</strong><small>{row.account_type === 'bank' ? 'Bank account' : 'Cash'}</small></span>
           </button>)}
         </div>}

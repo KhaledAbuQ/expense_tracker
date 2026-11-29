@@ -48,23 +48,25 @@ export default function Dashboard() {
   const [customStart, setCustomStart] = useState(() => format(analyticsRange('month', undefined).start, 'yyyy-MM-dd'))
   const [customEnd, setCustomEnd] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const today = format(new Date(), 'yyyy-MM-dd')
-  const earliest = [...expenses, ...income].map(row => row.date).filter(date => date <= today).sort()[0]
+  const household = scope === 'household'
+  const scopeLabel = scope === 'mine' ? 'Personal' : household ? 'Household' : 'All visible spending'
+  const mine = expenses.filter(row => row.member_id === member?.id)
+  const myIncome = income.filter(row => row.member_id === member?.id)
+  const scoped = scope === 'mine' ? mine : household ? expenses.filter(row => row.visibility === 'household') : expenses
+  const reportIncome = household ? income.filter(row => row.visibility === 'household') : myIncome
+  const earliest = [...scoped, ...reportIncome].map(row => row.date).filter(date => date <= today).sort()[0]
   const customValid = isValid(parseDateOnly(customStart)) && isValid(parseDateOnly(customEnd)) && customStart <= customEnd && customEnd <= today
   const range = horizon === 'custom' && customValid ? { start: parseDateOnly(customStart), end: parseDateOnly(customEnd) } : analyticsRange(horizon, earliest)
   const previous = previousRange(range)
   const days = differenceInCalendarDays(range.end, range.start) + 1
   const interval = aggregation === 'auto' ? (days <= 45 ? 'day' : days <= 180 ? 'week' : 'month') : aggregation
-  const mine = expenses.filter(row => row.member_id === member?.id)
-  const myIncome = income.filter(row => row.member_id === member?.id)
-  const scoped = expenses.filter(row => scope === 'mine' ? row.member_id === member?.id : scope === 'household' ? row.visibility === 'household' : true)
   const selected = withinRange(scoped, range)
   const total = calculateTotalExpenses(selected)
   const priorTotal = calculateTotalExpenses(withinRange(scoped, previous))
-  const personalExpenses = withinRange(mine, range)
-  const personalIncome = withinRange(myIncome, range)
-  const grossIncome = calculateGrossIncome(personalIncome)
-  const personalTotal = calculateTotalExpenses(personalExpenses)
-  const net = grossIncome - personalTotal
+  const selectedIncome = withinRange(reportIncome, range)
+  const grossIncome = calculateGrossIncome(selectedIncome)
+  const reportSpending = household ? total : calculateTotalExpenses(withinRange(mine, range))
+  const net = grossIncome - reportSpending
   const categoryData = groupExpensesByCategory(selected, categories)
   const spending = aggregateCashFlow(selected, [], range, interval)
   const balance = (account: 'bank' | 'cash') => calculateIncomeByAccount(myIncome.filter(row => row.date <= today), account)
@@ -95,10 +97,10 @@ export default function Dashboard() {
               <label className="flex flex-col gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Start date<input className={input} type="date" max={customEnd || today} value={customStart} onChange={e => setCustomStart(e.target.value)} /></label>
               <label className="flex flex-col gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">End date<input className={input} type="date" min={customStart} max={today} value={customEnd} onChange={e => setCustomEnd(e.target.value)} /></label>
             </div>}
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Spending scope<select className={input} value={scope} onChange={e => setScope(e.target.value)}><option value="mine">Paid by me</option><option value="household">Household spending</option><option value="all">All visible spending</option></select></label>
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Report scope<select className={input} value={scope} onChange={e => setScope(e.target.value)}><option value="mine">Personal</option><option value="household">Household (shared)</option><option value="all">All visible spending</option></select></label>
             <label className="flex flex-col gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Group charts by<select className={input} value={aggregation} onChange={e => setAggregation(e.target.value as Aggregation | 'auto')}><option value="auto">Automatic</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
           </div>
-          <p className="text-xs leading-relaxed text-gray-400 dark:text-gray-500 mt-4">Multi-month periods run through today. Household includes shared spending; all visible also includes your private entries.</p>
+          <p className="text-xs leading-relaxed text-gray-400 dark:text-gray-500 mt-4">Household uses shared transactions. All visible spending includes your private expenses.</p>
           <button type="button" onClick={() => {
             if (filtersRef.current) {
               filtersRef.current.open = false
@@ -109,12 +111,12 @@ export default function Dashboard() {
       </details>
     </div>
     {loading ? <p role="status" className="text-gray-600 dark:text-gray-400">Loading your financial history…</p> : error ? <p role="alert" className="text-red-600 dark:text-red-400">Unable to load complete analytics. Please refresh to try again.</p> : horizon === 'custom' && !customValid ? <p role="alert" className="text-red-600 dark:text-red-400">Choose valid dates with the start on or before the end, and the end no later than today.</p> : <>
-      <div><h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Current balances</h2><div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {!household && <div><h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Current balances</h2><div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {card('Available balance', money(balance('bank') + balance('cash')), 'Bank + cash · all history through today')}
         {card('Bank account', money(balance('bank')), 'Your current bank balance')}
         {card('Cash', money(balance('cash')), 'Your current cash balance')}
-      </div></div>
-      <div><h2 className="text-lg font-semibold text-gray-900 dark:text-white">Spending analytics</h2><p className="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-4">{label} · {days} calendar days · {scope === 'mine' ? 'Paid by me' : scope === 'household' ? 'Household spending' : 'All visible spending'}</p>
+      </div></div>}
+      <div><h2 className="text-lg font-semibold text-gray-900 dark:text-white">Spending analytics</h2><p className="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-4">{label} · {days} calendar days · {scopeLabel}</p>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {card('Total spending', money(total), horizon === 'all' ? 'All recorded spending through today' : `${percentChange(total, priorTotal)} vs previous ${days} days (${money(priorTotal)})`)}
           {card('Daily average', money(total / days), 'Includes days with no spending')}
@@ -127,14 +129,14 @@ export default function Dashboard() {
         <div className={`${panel} min-w-0`}><h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Expenses by category</h2><CategoryPieChart data={categoryData} /></div>
         <div className={`${panel} min-w-0`}><h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Spending by {interval}</h2><ExpenseLineChart data={spending} /></div>
       </div>
-      <div><h2 className="text-lg font-semibold text-gray-900 dark:text-white">Your income and spending</h2><p className="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-4">{label} · Your entries only. Income includes savings deposits. Transfers between accounts are excluded.</p><div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {card('Total income', money(grossIncome), `Bank + cash: ${money(grossIncome - calculateIncomeByAccount(personalIncome, 'savings'))}`)}
-        {card('Income minus spending', money(net), `Your expenses: ${money(personalTotal)}`)}
+      <div><h2 className="text-lg font-semibold text-gray-900 dark:text-white">{household ? 'Shared income and spending' : 'Your income and spending'}</h2><p className="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-4">{label} · Income includes savings deposits. Transfers between accounts are excluded.</p><div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {card('Total income', money(grossIncome), `Bank + cash: ${money(grossIncome - calculateIncomeByAccount(selectedIncome, 'savings'))}`)}
+        {card('Income minus spending', money(net), `Expenses · ${money(reportSpending)}`)}
         {card('Income retained', grossIncome > 0 ? `${(net / grossIncome * 100).toFixed(1)}%` : '—', grossIncome > 0 ? 'Income minus expenses, as a share of income' : 'Requires income in this period')}
       </div></div>
       <CumulativeSpendingChart
         expenses={scoped}
-        scopeLabel={scope === 'mine' ? 'Paid by me' : scope === 'household' ? 'Household spending' : 'All visible spending'}
+        scopeLabel={scopeLabel}
         comparisonMonth={comparisonMonth}
         onComparisonChange={setComparisonMonth}
       />

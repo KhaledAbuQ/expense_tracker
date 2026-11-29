@@ -1,16 +1,30 @@
 import { test, expect, type Page } from '@playwright/test'
 
 const member = { id: '11111111-1111-4111-8111-111111111111', user_id: '22222222-2222-4222-8222-222222222222', household_id: '33333333-3333-4333-8333-333333333333', name: 'Test member', role: 'admin' }
+const housemate = { ...member, id: '77777777-7777-4777-8777-777777777777', user_id: '88888888-8888-4888-8888-888888888888', name: 'Housemate', role: 'member' }
 const category = { id: '44444444-4444-4444-8444-444444444444', name: 'Groceries', category_type: 'expense', is_default: true, color: '#4f46e5', icon: 'ShoppingCart' }
 const today = new Date().toLocaleDateString('en-CA')
 
 async function mockSupabase(page: Page) {
   await page.addInitScript(() => {
+    localStorage.setItem('pocket_expenses_welcome_seen', 'yes')
     localStorage.setItem('expense_tracker_supabase_url', 'https://test-project.supabase.co')
     localStorage.setItem('expense_tracker_supabase_anon_key', 'test-public-key')
   })
-  const state = { failSave: false, failGold: false, inserts: [] as Record<string, unknown>[], foreignRequests: [] as string[] }
   const rows: Record<string, unknown>[] = [{ id: '55555555-5555-4555-8555-555555555555', amount: 12.345, description: 'Weekly groceries', category_id: category.id, date: today, member_id: member.id, visibility: 'private', account_type: 'bank', category, member, created_at: `${today}T12:00:00Z` }]
+  const state = {
+    failSave: false,
+    failGold: false,
+    legacySchema: false,
+    hasHousemate: false,
+    lostRecurringResponse: false,
+    expenses: rows,
+    income: [] as Record<string, unknown>[],
+    inserts: [] as Record<string, unknown>[],
+    recurringRequests: [] as Record<string, unknown>[],
+    foreignRequests: [] as string[],
+  }
+  const schedules = new Map<string, Record<string, unknown>>()
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -31,9 +45,46 @@ async function mockSupabase(page: Page) {
       const token = `${Buffer.from('{"alg":"HS256"}').toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.test`
       return respond({ access_token: token, refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, user })
     }
-    if (url.pathname === '/rest/v1/members') return respond([member])
+    if (url.pathname === '/rest/v1/members') {
+      return respond(state.hasHousemate && !url.searchParams.has('user_id') ? [member, housemate] : [member])
+    }
     if (url.pathname === '/rest/v1/categories') return respond([category])
-    if (url.pathname === '/rest/v1/income' || url.pathname === '/rest/v1/transfers') return respond([])
+    if (url.pathname === '/rest/v1/income') {
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      const limit = Number(url.searchParams.get('limit') ?? state.income.length)
+      return respond(state.income.slice(offset, offset + limit))
+    }
+    if (url.pathname === '/rest/v1/transfers') return respond([])
+    if (url.pathname.startsWith('/rest/v1/rpc/') && state.legacySchema) return respond({ message: 'Function not found', code: 'PGRST202' }, 404)
+    if (url.pathname === '/rest/v1/rpc/sync_recurring_bills') return respond(0)
+    if (url.pathname === '/rest/v1/rpc/create_recurring_bill') {
+      const payload = request.postDataJSON()
+      state.recurringRequests.push(payload)
+      const id: string = payload.p_id
+      if (!schedules.has(id)) {
+        schedules.set(id, { id, description: payload.p_description, frequency: payload.p_frequency, amount: payload.p_amount, starts_on: payload.p_starts_on })
+        const next = new Date(`${payload.p_starts_on}T12:00:00`)
+        next.setDate(next.getDate() + 7)
+        for (const date of [payload.p_starts_on, next.toLocaleDateString('en-CA')]) {
+          rows.unshift({ id: `${id}-${date}`, amount: payload.p_amount, description: payload.p_description, date, member_id: member.id,
+            visibility: payload.p_visibility, account_type: payload.p_account_type, category_id: payload.p_category_id, recurring_bill_id: id, member, created_at: `${today}T12:00:00Z` })
+        }
+      }
+      if (state.lostRecurringResponse) {
+        state.lostRecurringResponse = false
+        return respond({ message: 'Simulated interrupted response', code: 'TEST' }, 500)
+      }
+      return respond(null)
+    }
+    if (url.pathname === '/rest/v1/recurring_bills') return respond([...schedules.values()])
+    if (url.pathname === '/rest/v1/rpc/stop_recurring_bill') {
+      const payload = request.postDataJSON()
+      schedules.delete(payload.p_id)
+      for (let index = rows.length - 1; index >= 0; index--) {
+        if (rows[index].recurring_bill_id === payload.p_id && String(rows[index].date) > payload.p_today) rows.splice(index, 1)
+      }
+      return respond(null)
+    }
     if (url.pathname === '/rest/v1/expenses') {
       if (request.method() === 'POST') {
         if (state.failSave) return respond({ message: 'Simulated save failure', code: 'TEST' }, 500)
@@ -60,10 +111,10 @@ async function signIn(page: Page) {
   await page.getByLabel('Email', { exact: true }).fill('test@example.com')
   await page.getByLabel('Password', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Spending overview' })).toBeInViewport()
   await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Expenses', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
-  await expect(page.getByText('Weekly groceries')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeInViewport()
+  await expect(page.getByRole('button', { name: /Edit Weekly groceries/ })).toBeVisible()
 }
 
 test('retail gold and the daily Peep Easter egg preserve the right source and character', async ({ page }) => {
@@ -101,6 +152,7 @@ test('retail gold and the daily Peep Easter egg preserve the right source and ch
 
 test('standalone sign-in persists and saves to the existing Supabase schema', async ({ page }) => {
   const state = await mockSupabase(page)
+  state.legacySchema = true
   await signIn(page)
   await expect(page.getByRole('link', { name: 'Open full dashboard' })).toHaveCount(0)
   await page.reload()
@@ -112,12 +164,81 @@ test('standalone sign-in persists and saves to the existing Supabase schema', as
   await page.getByLabel('Account', { exact: true }).selectOption('cash')
   await page.getByLabel('Description').fill('Bus fare')
   await page.getByRole('button', { name: 'Add Expense', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeInViewport()
   await expect(page.getByText('Bus fare', { exact: true })).toBeVisible()
   expect(state.inserts).toHaveLength(1)
   expect(state.inserts[0]).toMatchObject({ amount: 0.125, category_id: null, visibility: 'household', account_type: 'cash', member_id: member.id, date: today })
   expect(state.foreignRequests).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('recurring bill retries keep the same schedule and stopping keeps the due expense', async ({ page }) => {
+  const state = await mockSupabase(page)
+  await signIn(page)
+  await page.getByRole('button', { name: 'Add expense', exact: true }).click()
+  await page.getByLabel('Amount').fill('15.625')
+  await page.getByLabel('Description').fill('Internet bill')
+  await page.getByLabel('Repeat', { exact: true }).selectOption('weekly')
+  state.lostRecurringResponse = true
+  const submit = page.getByRole('button', { name: 'Add recurring bill' })
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('Simulated interrupted response')
+  await submit.click()
+  await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeInViewport()
+  expect(state.recurringRequests).toHaveLength(2)
+  expect(state.recurringRequests[0]).toMatchObject({ p_amount: 15.625, p_frequency: 'weekly', p_starts_on: today })
+  expect(state.recurringRequests[0].p_id).toBe(state.recurringRequests[1].p_id)
+  expect(state.expenses.filter(row => row.description === 'Internet bill')).toHaveLength(2)
+
+  const navigation = page.getByRole('navigation', { name: 'Mobile navigation' })
+  await navigation.getByRole('button', { name: 'Home', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Internet bill.*Recurring/ })).toBeVisible()
+  await navigation.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await page.getByRole('button', { name: 'Recurring bills', exact: true }).click()
+  const manager = page.getByRole('dialog', { name: 'Recurring bills' })
+  await expect(manager).toContainText('Internet bill')
+  page.once('dialog', dialog => dialog.accept())
+  await manager.getByRole('button', { name: 'Stop repeating' }).click()
+  await expect(manager.getByText('Internet bill', { exact: false })).toHaveCount(0)
+  await manager.getByRole('button', { name: 'Close dialog' }).click()
+  await expect(page.getByRole('button', { name: /Edit Internet bill/ })).toBeVisible()
+  await navigation.getByRole('button', { name: 'Home', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Internet bill.*Recurring/ })).toHaveCount(0)
+})
+
+test('financial report switches charts and totals between personal and shared household records', async ({ page }) => {
+  const state = await mockSupabase(page)
+  state.hasHousemate = true
+  const shared = { ...state.expenses[0], visibility: 'household' }
+  state.expenses.push(
+    { ...shared, id: 'own-shared', amount: 30, description: 'Own shared expense' },
+    { ...shared, id: 'member-shared', member_id: housemate.id, member: housemate, amount: 45, description: 'Housemate shared expense' },
+    { ...shared, id: 'member-private', member_id: housemate.id, member: housemate, amount: 999, visibility: 'private' },
+  )
+  state.income.push(
+    { ...shared, id: 'own-private-income', amount: 100, visibility: 'private' },
+    { ...shared, id: 'own-shared-income', amount: 200 },
+    { ...shared, id: 'member-shared-income', member_id: housemate.id, member: housemate, amount: 500 },
+  )
+  await signIn(page)
+  await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Home', exact: true }).click()
+  await page.getByRole('button', { name: 'View financial report' }).click()
+  const report = page.getByRole('region', { name: 'Financial report' })
+  const scope = report.getByRole('group', { name: 'Report scope' })
+  const chart = report.getByRole('region', { name: 'Monthly spending bars' })
+  const card = (name: string) => report.locator('article').filter({ has: page.getByText(name, { exact: true }) })
+  await expect(scope.getByRole('button', { name: 'Personal' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(chart.getByRole('heading')).toHaveText('JOD 42.345')
+  await expect(card('Total spending')).toContainText('JOD 42.345')
+  await expect(card('Total income')).toContainText('JOD 300.000')
+  await expect(report.getByRole('heading', { name: 'Current balances' })).toBeVisible()
+  await scope.getByRole('button', { name: 'Household' }).click()
+  await expect(chart.getByRole('heading')).toHaveText('JOD 75.000')
+  await expect(card('Total spending')).toContainText('JOD 75.000')
+  await expect(card('Total income')).toContainText('JOD 700.000')
+  await expect(report.getByRole('heading', { name: 'Current balances' })).toHaveCount(0)
+  await scope.getByRole('button', { name: 'Personal' }).click()
+  await expect(card('Total spending')).toContainText('JOD 42.345')
 })
 
 test('failed saves preserve entries and allow a successful retry', async ({ page }) => {
@@ -133,7 +254,7 @@ test('failed saves preserve entries and allow a successful retry', async ({ page
   expect(state.inserts).toHaveLength(0)
   state.failSave = false
   await page.getByRole('button', { name: 'Add Expense', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeInViewport()
   await expect(page.getByText('Keep this draft', { exact: true })).toBeVisible()
   expect(state.inserts).toHaveLength(1)
 })
@@ -146,7 +267,8 @@ test('offline state disables writes and reconnect allows refresh', async ({ page
   await expect(page.getByRole('button', { name: 'Add expense', exact: true })).toBeDisabled()
   await context.setOffline(false)
   await expect(page.getByRole('button', { name: 'Add expense', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: 'Refresh expenses' }).click()
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.getByText('Weekly groceries')).toBeVisible()
 })
 
@@ -155,13 +277,12 @@ test('reference palette, dashboard quick add, and haptic preference work on mobi
   await signIn(page)
   const navigation = page.getByRole('navigation', { name: 'Mobile navigation' })
   await navigation.getByRole('button', { name: 'Home', exact: true }).click()
-  await expect(page.locator('.pocket-spend-card')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await expect(page.locator('.pocket-category-chip').first()).toHaveCSS('background-color', 'rgb(240, 238, 255)')
-  await expect(page.getByRole('button', { name: 'Add expense', exact: true })).toHaveCSS('background-color', 'rgb(27, 28, 31)')
+  await expect(page.getByRole('region', { name: 'Spending overview' })).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(navigation.getByRole('button', { name: 'Home', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: 'artifacts/mobile-home.png' })
-  await page.getByRole('button', { name: 'Add expense', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Add expense', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Add a bill', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Add expense', exact: true })).toBeInViewport()
   await navigation.getByRole('button', { name: 'More', exact: true }).click()
   const haptics = page.getByRole('switch', { name: 'Haptic feedback' })
   await expect(haptics).toBeChecked()
@@ -170,6 +291,35 @@ test('reference palette, dashboard quick add, and haptic preference work on mobi
   await page.reload()
   await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'More', exact: true }).click()
   await expect(page.getByRole('switch', { name: 'Haptic feedback' })).not.toBeChecked()
+})
+
+test('tapping a distant tab skips intermediate selections and swiping still selects the snapped page', async ({ page }) => {
+  const toggle = await openThemeHome(page)
+  const navigation = page.getByRole('navigation', { name: 'Mobile navigation' })
+  const more = navigation.getByRole('button', { name: 'More', exact: true })
+  const selected: string[] = []
+  await page.exposeFunction('recordSelectedTab', (name: string) => selected.push(name))
+  await navigation.evaluate(element => {
+    new MutationObserver(records => {
+      for (const { target } of records) {
+        if (target instanceof HTMLButtonElement && target.getAttribute('aria-current') === 'page') {
+          void (window as Window & { recordSelectedTab?: (name: string) => Promise<void> }).recordSelectedTab?.(target.textContent || '')
+        }
+      }
+    }).observe(element, { subtree: true, attributes: true, attributeFilter: ['aria-current'] })
+  })
+  await more.click()
+  await expect(page.getByRole('heading', { name: 'More & Settings' })).toBeInViewport()
+  await expect.poll(() => selected).toEqual(['More'])
+  await expect(toggle).toHaveCount(0)
+  await expect(page.locator('.monetra-home-screen')).toHaveAttribute('inert', '')
+
+  await page.locator('.mobile-page-pager').evaluate(pager => {
+    pager.scrollTo({ left: pager.scrollLeft - pager.clientWidth, behavior: 'smooth' })
+  })
+  await expect(navigation.getByRole('button', { name: 'Income', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Income', exact: true })).toBeInViewport()
+  await expect.poll(() => selected).toEqual(['More', 'Income'])
 })
 
 test('uncertain SMS categories require review and failed approvals are kept for retry', async ({ page }) => {
@@ -187,8 +337,8 @@ test('uncertain SMS categories require review and failed approvals are kept for 
     }
   })
   await signIn(page)
-  await page.getByRole('button', { name: 'Review bank transactions' }).click()
-  const inbox = page.getByRole('dialog', { name: 'Bank SMS Auto-Tracking' })
+  await page.getByRole('button', { name: /Review SMS/ }).click()
+  const inbox = page.getByRole('dialog', { name: 'Notifications' })
   await expect(inbox.getByRole('combobox')).toHaveValue('')
   await expect(inbox.getByText('Auto-detected', { exact: true })).toHaveCount(0)
   await inbox.getByRole('combobox').selectOption(category.id)
@@ -201,7 +351,7 @@ test('uncertain SMS categories require review and failed approvals are kept for 
   await expect(inbox.getByText('All caught up!', { exact: true })).toBeVisible()
   expect(state.inserts).toHaveLength(1)
   expect(state.inserts[0].category_id).toBe(category.id)
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pocket_expenses_merchant_categories_v2') || '{}')['unknown merchant'])).toBe(category.id)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pocket_expenses_message_categories_v3') || '{}')['expense:merchant:unknown merchant'])).toBe(category.id)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pocket_expenses_pending_transactions') || '[]'))).toEqual([])
 })
 
@@ -273,25 +423,22 @@ test('touch can hold and drag without scrolling or committing before release', a
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
 })
 
-test('theme reveal is slower, opaque, and survives rapid changes and reduced motion', async ({ page }) => {
+test('theme reveal is under half a second, opaque, and survives rapid changes and reduced motion', async ({ page }) => {
   const toggle = await openThemeHome(page)
   await toggle.click()
   await expect(page.locator('.theme-electric-field')).toHaveCount(1)
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.effect instanceof KeyframeEffect && animation.effect.pseudoElement === '::view-transition-new(root)').map(animation => animation.effect!.getComputedTiming().duration))).toEqual([2300])
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.effect instanceof KeyframeEffect && animation.effect.pseudoElement === '::view-transition-new(root)').map(animation => animation.effect!.getComputedTiming().duration))).toEqual([480])
   const style = await page.evaluate(() => {
     const old = getComputedStyle(document.documentElement, '::view-transition-old(root)')
     const next = getComputedStyle(document.documentElement, '::view-transition-new(root)')
     return { oldOpacity: old.opacity, opacity: next.opacity, oldAnimation: old.animationName, animation: next.animationName }
   })
   expect(style).toEqual({ oldOpacity: '1', opacity: '1', oldAnimation: 'none', animation: 'none' })
-  await page.waitForTimeout(1600)
-  await expect(page.locator('.theme-electric-field')).toHaveCount(1)
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await page.waitForTimeout(250)
   await expect(page.locator('.theme-electric-field')).toHaveCount(1)
   await expect(page.locator('html')).toHaveClass(/theme-electric-transition/)
-  await expect(page.locator('.theme-electric-field')).toHaveCount(0, { timeout: 4000 })
+  await expect(page.locator('.theme-electric-field')).toHaveCount(0, { timeout: 1500 })
   await expect(page.locator('html')).not.toHaveClass(/theme-electric-transition/)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await toggle.focus()

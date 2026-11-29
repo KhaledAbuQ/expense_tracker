@@ -9,11 +9,15 @@ import CumulativeSpendingChart from './charts/CumulativeSpendingChart'
 import ExpenseLineChart from './charts/ExpenseLineChart'
 
 const periods: [Horizon, string][] = [['month', 'Month to date'], ['last-month', 'Last month'], ['3-months', 'Last 3 months'], ['6-months', 'Last 6 months'], ['12-months', 'Last 12 months'], ['year', 'Year to date'], ['all', 'All time'], ['custom', 'Custom dates']]
+const scopes = [['personal', 'Personal'], ['household', 'Household']] as const
+type ReportScope = typeof scopes[number][0]
 
 interface Props {
   expenses: Expense[]
   income: Income[]
   transfers: Transfer[]
+  scope: ReportScope
+  onScopeChange: (scope: ReportScope) => void
   loading: boolean
   error: string | null
   onRetry: () => void
@@ -21,7 +25,7 @@ interface Props {
   children?: ReactNode
 }
 
-export default function MobileFinancialReport({ expenses, income, transfers, loading, error, onRetry, onClose, children }: Props) {
+export default function MobileFinancialReport({ expenses, income, transfers, scope, onScopeChange, loading, error, onRetry, onClose, children }: Props) {
   const [comparisonMonth, setComparisonMonth] = useState(() => format(subMonths(new Date(), 1), 'yyyy-MM'))
   const [horizon, setHorizon] = useState<Horizon>('month')
   const [customStart, setCustomStart] = useState(() => format(analyticsRange('month', undefined).start, 'yyyy-MM-dd'))
@@ -41,6 +45,8 @@ export default function MobileFinancialReport({ expenses, income, transfers, loa
   const categoryData = groupExpensesByCategory(selected, [])
   const interval = days <= 45 ? 'day' : days <= 180 ? 'week' : 'month'
   const spending = aggregateCashFlow(selected, [], range, interval)
+  const personal = scope === 'personal'
+  const scopeLabel = personal ? 'Paid by me' : 'Shared household spending'
   const balance = (account: 'bank' | 'cash') => calculateIncomeByAccount(income.filter(row => row.date <= today), account)
     - calculateTotalExpenses(expenses.filter(row => row.account_type === account && row.date <= today))
     + transfers.filter(row => row.date <= today).reduce((sum, row) => sum + (row.to_account === account ? Number(row.amount) : 0) - (row.from_account === account ? Number(row.amount) : 0), 0)
@@ -50,19 +56,24 @@ export default function MobileFinancialReport({ expenses, income, transfers, loa
   return <section className="mobile-financial-report" aria-labelledby="mobile-report-title">
     <header className="mobile-report-header">{onClose && <button type="button" onClick={onClose} aria-label="Back to Home"><ArrowLeft size={20} /></button>}<div><h2 id="mobile-report-title">Financial report</h2><p>Your spending, at a glance</p></div><button type="button" disabled={loading} onClick={onRetry} aria-label="Refresh financial report"><RefreshCw size={18} className={loading ? 'animate-spin' : ''} /></button></header>
     <div className="mobile-report-content">
-      {error && <p className="mobile-report-error" role="alert">Could not refresh your expenses. <button type="button" onClick={onRetry}>Try again</button></p>}
+      <div className="mobile-report-scope" data-scope={scope} role="group" aria-label="Report scope">
+        {scopes.map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={scope === value} onClick={() => onScopeChange(value)}>{label}</button>
+        ))}
+      </div>
+      {error && <p className="mobile-report-error" role="alert">Could not refresh the financial report. <button type="button" onClick={onRetry}>Try again</button></p>}
       {loading && <p role="status" className="mobile-report-loading">Loading financial report…</p>}
       {children}
       <div className="mobile-report-period"><label><CalendarDays size={18} aria-hidden="true" /><span className="sr-only">Report period</span><select value={horizon} onChange={event => setHorizon(event.target.value as Horizon)}>{periods.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label></div>
       {horizon === 'custom' && <div className="mobile-report-dates"><label>Start date<input type="date" max={customEnd || today} value={customStart} onChange={event => setCustomStart(event.target.value)} /></label><label>End date<input type="date" min={customStart} max={today} value={customEnd} onChange={event => setCustomEnd(event.target.value)} /></label></div>}
       {horizon === 'custom' && !customValid && <p role="alert" className="mobile-report-error">Choose valid dates ending on or before today.</p>}
       {!loading && !error && (horizon !== 'custom' || customValid) && <>
-        <section className="mobile-report-section"><h2>Current balances</h2><div className="mobile-report-summary-grid">
+        {personal && <section className="mobile-report-section"><h2>Current balances</h2><div className="mobile-report-summary-grid">
           {card('Available balance', formatCurrency(balance('bank') + balance('cash')), 'Bank + cash · all history through today')}
           {card('Bank account', formatCurrency(balance('bank')), 'Your current bank balance')}
           {card('Cash', formatCurrency(balance('cash')), 'Your current cash balance')}
-        </div></section>
-        <section className="mobile-report-section"><h2>Spending analytics</h2><p>{label} · {days} calendar days · Paid by me</p><div className="mobile-report-summary-grid">
+        </div></section>}
+        <section className="mobile-report-section"><h2>Spending analytics</h2><p>{label} · {days} calendar days · {scopeLabel}</p><div className="mobile-report-summary-grid">
           {card('Total spending', formatCurrency(total), horizon === 'all' ? 'All recorded spending through today' : `${percentChange(total, priorTotal)} vs previous ${days} days (${formatCurrency(priorTotal)})`)}
           {card('Daily average', formatCurrency(total / days), 'Includes days with no spending')}
           {card('Transactions', String(selected.length), `Average purchase: ${formatCurrency(selected.length ? total / selected.length : 0)}`)}
@@ -70,12 +81,12 @@ export default function MobileFinancialReport({ expenses, income, transfers, loa
         </div>{horizon !== 'all' && <p className="mobile-report-comparison">Comparison: {format(previous.start, 'MMM d, yyyy')} – {format(previous.end, 'MMM d, yyyy')}</p>}</section>
         <section className="mobile-report-panel mobile-report-categories" aria-labelledby="mobile-report-categories-title"><h2 id="mobile-report-categories-title">Expenses by category</h2><p>{label} · {formatCurrency(total)}</p><CategoryPieChart data={categoryData} /></section>
         <section className="mobile-report-panel mobile-report-daily"><h2>Spending by {interval}</h2><ExpenseLineChart data={spending} /></section>
-        <section className="mobile-report-section"><h2>Your income and spending</h2><p>{label} · Your entries only. Income includes savings deposits. Transfers between accounts are excluded.</p><div className="mobile-report-summary-grid">
+        <section className="mobile-report-section"><h2>{personal ? 'Your income and spending' : 'Household income and spending'}</h2><p>{label} · {personal ? 'Your entries only.' : 'Shared entries only.'} Income includes savings deposits. Transfers between accounts are excluded.</p><div className="mobile-report-summary-grid">
           {card('Total income', formatCurrency(grossIncome), `Bank + cash: ${formatCurrency(grossIncome - calculateIncomeByAccount(selectedIncome, 'savings'))}`)}
-          {card('Income minus spending', formatCurrency(net), `Your expenses: ${formatCurrency(total)}`)}
+          {card('Income minus spending', formatCurrency(net), `Expenses: ${formatCurrency(total)}`)}
           {card('Income retained', grossIncome > 0 ? `${(net / grossIncome * 100).toFixed(1)}%` : '—', grossIncome > 0 ? 'Income minus expenses, as a share of income' : 'Requires income in this period')}
         </div></section>
-        <CumulativeSpendingChart expenses={expenses} scopeLabel="Paid by me" comparisonMonth={comparisonMonth} onComparisonChange={setComparisonMonth} />
+        <CumulativeSpendingChart expenses={expenses} scopeLabel={scopeLabel} comparisonMonth={comparisonMonth} onComparisonChange={setComparisonMonth} />
       </>}
     </div>
   </section>

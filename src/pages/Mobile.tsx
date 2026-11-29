@@ -148,7 +148,7 @@ export default function Mobile({
     const observer = new ResizeObserver(updateHeight)
     observer.observe(page)
     return () => observer.disconnect()
-  }, [activeTab, moreSubView, adding, editingExpense])
+  }, [activeTab, moreSubView, adding, editingExpense, reportOpen])
 
   const { price: widgetGoldPrice, history: goldHistory, loading: goldLoading, refreshing: goldRefreshing, error: goldError, refresh: refreshGold } = useGoldPrice()
 
@@ -535,7 +535,7 @@ export default function Mobile({
         </header>
 
   return (
-    <div className="mobile-client mobile-pager-client min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className={`mobile-client mobile-pager-client min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 ${activeTab === 'home' && reportOpen ? 'mobile-report-open' : ''}`}>
       <div className="monetra-shell mx-auto max-w-2xl px-4 sm:px-6 pb-28 pt-4">
         {!online && (
           <p
@@ -588,7 +588,7 @@ export default function Mobile({
             <section ref={element => { mobilePageRefs.current[1] = element }} className={`mobile-swipe-page ${adding || editingExpense ? 'monetra-tool-screen' : 'monetra-expenses-screen'}`} aria-hidden={activeTab !== 'expenses'}>
                 {(adding || editingExpense) && mobileHeader('expenses')}
                 {adding || editingExpense ? (
-                  <section className="rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
+                  <section className="mobile-expense-editor rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
                     <button
                       onClick={() => {
                         setAdding(false)

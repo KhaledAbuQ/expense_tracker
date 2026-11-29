@@ -4,13 +4,20 @@ const member = { id: '11111111-1111-4111-8111-111111111111', user_id: '22222222-
 const category = { id: '44444444-4444-4444-8444-444444444444', name: 'Groceries', category_type: 'expense', is_default: true, color: '#4f46e5', icon: 'ShoppingCart' }
 const today = new Date().toLocaleDateString('en-CA')
 
-async function mockSupabase(page: Page) {
+async function mockSupabase(page: Page, { reportData = false } = {}) {
   await page.addInitScript(() => {
     localStorage.setItem('expense_tracker_supabase_url', 'https://test-project.supabase.co')
     localStorage.setItem('expense_tracker_supabase_anon_key', 'test-public-key')
   })
   const state = { failSave: false, failGold: false, inserts: [] as Record<string, unknown>[], foreignRequests: [] as string[] }
   const rows: Record<string, unknown>[] = [{ id: '55555555-5555-4555-8555-555555555555', amount: 12.345, description: 'Weekly groceries', category_id: category.id, date: today, member_id: member.id, visibility: 'private', account_type: 'bank', category, member, created_at: `${today}T12:00:00Z` }]
+  const housemate = { ...member, id: '77777777-7777-4777-8777-777777777777', user_id: '88888888-8888-4888-8888-888888888888', name: 'Housemate', role: 'member' }
+  const sharedEntries = [
+    { ...rows[0], id: '99999999-9999-4999-8999-999999999999', amount: 5, visibility: 'household' },
+    { ...rows[0], id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', amount: 30, visibility: 'household', member_id: housemate.id, member: housemate },
+  ]
+  if (reportData) rows.push(...sharedEntries)
+  const income = reportData ? [{ ...rows[0], amount: 100 }, { ...sharedEntries[1], amount: 150 }] : []
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -31,9 +38,14 @@ async function mockSupabase(page: Page) {
       const token = `${Buffer.from('{"alg":"HS256"}').toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.test`
       return respond({ access_token: token, refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, user })
     }
-    if (url.pathname === '/rest/v1/members') return respond([member])
+    if (url.pathname === '/rest/v1/members') return respond(reportData && !url.searchParams.has('user_id') ? [member, housemate] : [member])
     if (url.pathname === '/rest/v1/categories') return respond([category])
-    if (url.pathname === '/rest/v1/income' || url.pathname === '/rest/v1/transfers') return respond([])
+    if (url.pathname === '/rest/v1/income') {
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      const limit = Number(url.searchParams.get('limit') ?? income.length)
+      return respond(income.slice(offset, offset + limit))
+    }
+    if (url.pathname === '/rest/v1/transfers') return respond([])
     if (url.pathname === '/rest/v1/expenses') {
       if (request.method() === 'POST') {
         if (state.failSave) return respond({ message: 'Simulated save failure', code: 'TEST' }, 500)
@@ -219,6 +231,61 @@ async function openThemeHome(page: Page) {
   return page.locator('.monetra-home-header').getByRole('switch', { name: 'Dark mode' })
 }
 
+test('financial report switches spending, charts, and income between personal and household', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
+  await mockSupabase(page, { reportData: true })
+  await page.addInitScript(() => localStorage.setItem('pocket_expenses_welcome_seen', 'yes'))
+  await page.goto('/')
+  await page.getByLabel('Email', { exact: true }).fill('test@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('test-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'View financial report' }).click()
+
+  const report = page.getByRole('region', { name: 'Financial report' })
+  const scope = report.getByRole('group', { name: 'Report scope' })
+  const personal = report.getByRole('button', { name: 'Personal', pressed: true })
+  const monthly = report.getByRole('region', { name: 'Monthly spending bars' }).getByRole('heading')
+  const spending = report.getByRole('article').filter({ hasText: 'Total spending' }).locator('strong')
+  const income = report.getByRole('article').filter({ hasText: 'Total income' }).locator('strong')
+  await expect(personal).toBeVisible()
+  await expect(scope).toHaveCSS('animation-name', 'mobile-panel-enter')
+  await expect(monthly).toContainText('17.345')
+  await expect(spending).toContainText('17.345')
+  await expect(income).toContainText('100.000')
+  await expect(report.getByRole('heading', { name: 'Current balances' })).toBeVisible()
+
+  await report.getByLabel('Report period').selectOption('all')
+  await report.getByRole('button', { name: 'Household' }).click()
+  await expect(report.getByRole('button', { name: 'Household', pressed: true })).toBeVisible()
+  await expect(report.getByLabel('Report period')).toHaveValue('all')
+  await expect(monthly).toContainText('35.000')
+  await expect(spending).toContainText('35.000')
+  await expect(income).toContainText('150.000')
+  await expect(report.getByRole('heading', { name: 'Current balances' })).toHaveCount(0)
+
+  await report.getByRole('button', { name: 'Personal' }).click()
+  await expect(personal).toBeVisible()
+  await expect(spending).toContainText('17.345')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(scope).toHaveCSS('animation-name', 'none')
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--safe-area-inset-bottom', '24px')
+    window.scrollTo(0, document.documentElement.scrollHeight)
+  })
+  const reportPage = page.locator('.home-report-page')
+  const chart = report.getByRole('region', { name: 'Monthly spending pace' })
+  const navigation = page.getByRole('navigation', { name: 'Mobile navigation' })
+  const gap = async () => {
+    const [navBounds, chartBounds] = await Promise.all([navigation.boundingBox(), chart.boundingBox()])
+    return navBounds!.y - chartBounds!.y - chartBounds!.height
+  }
+  await expect.poll(gap).toBeGreaterThanOrEqual(0)
+  await expect.poll(gap).toBeLessThan(40)
+  await expect(reportPage.locator('..')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.locator('.mobile-report-open')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+})
+
 test('theme thumb follows a held drag and commits once on release', async ({ page }) => {
   const toggle = await openThemeHome(page)
   const thumb = toggle.locator('.day-night-switch__thumb')
@@ -235,9 +302,8 @@ test('theme thumb follows a held drag and commits once on release', async ({ pag
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await page.mouse.up()
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  await page.waitForTimeout(2800)
-  await expect(toggle).toHaveAttribute('aria-checked', 'true')
   await expect(page.locator('.theme-electric-field')).toHaveCount(0)
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
   // A short drag on the current side snaps back without changing the theme.
   const darkBounds = (await thumb.boundingBox())!
   await page.mouse.move(darkBounds.x + 20, darkBounds.y + 20)
@@ -269,26 +335,30 @@ test('touch can hold and drag without scrolling or committing before release', a
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  await page.waitForTimeout(2700)
+  await expect(page.locator('.theme-electric-field')).toHaveCount(0)
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
 })
 
-test('theme reveal is slower, opaque, and survives rapid changes and reduced motion', async ({ page }) => {
+test('theme reveal uses a short radial mask and survives rapid changes and reduced motion', async ({ page }) => {
   const toggle = await openThemeHome(page)
   await toggle.click()
   await expect(page.locator('.theme-electric-field')).toHaveCount(1)
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.effect instanceof KeyframeEffect && animation.effect.pseudoElement === '::view-transition-new(root)').map(animation => animation.effect!.getComputedTiming().duration))).toEqual([2300])
+  const reveal = await page.evaluate(() => {
+    const effect = document.getAnimations().map(animation => animation.effect)
+      .find((effect): effect is KeyframeEffect => effect instanceof KeyframeEffect && effect.pseudoElement === '::view-transition-new(root)')
+    return { duration: effect?.getComputedTiming().duration, masks: effect?.getKeyframes().map(frame => frame.clipPath) }
+  })
+  expect(reveal.duration).toBe(760)
+  expect(reveal.masks).toHaveLength(3)
+  expect(reveal.masks?.every(mask => String(mask).startsWith('circle('))).toBe(true)
   const style = await page.evaluate(() => {
     const old = getComputedStyle(document.documentElement, '::view-transition-old(root)')
     const next = getComputedStyle(document.documentElement, '::view-transition-new(root)')
     return { oldOpacity: old.opacity, opacity: next.opacity, oldAnimation: old.animationName, animation: next.animationName }
   })
   expect(style).toEqual({ oldOpacity: '1', opacity: '1', oldAnimation: 'none', animation: 'none' })
-  await page.waitForTimeout(1600)
-  await expect(page.locator('.theme-electric-field')).toHaveCount(1)
-  await toggle.click()
+  await toggle.press('Space')
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await page.waitForTimeout(250)
   await expect(page.locator('.theme-electric-field')).toHaveCount(1)
   await expect(page.locator('html')).toHaveClass(/theme-electric-transition/)
   await expect(page.locator('.theme-electric-field')).toHaveCount(0, { timeout: 4000 })

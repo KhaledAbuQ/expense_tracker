@@ -42,15 +42,23 @@ export default function MobileHome({ header, goldPrice, goldHistory, goldLoading
   const { income, loading: incomeLoading, error: incomeError, fetchIncome } = useIncome()
   const { transfers, loading: transfersLoading, error: transfersError, fetchTransfers } = useTransfers()
   const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), 'yyyy-MM'))
+  const [reportScope, setReportScope] = useState<'personal' | 'household'>('personal')
   const today = format(new Date(), 'yyyy-MM-dd')
   const mine = expenses.filter(row => row.member_id === member?.id && row.date <= today)
   const myIncome = income.filter(row => row.member_id === member?.id && row.date <= today)
   const myTransfers = transfers.filter(row => row.member_id === member?.id && row.date <= today)
-  const refreshReport = () => { void Promise.all([fetchExpenses(), fetchIncome(), fetchTransfers()]) }
+  const householdReport = reportOpen && reportScope === 'household'
+  const reportExpenses = householdReport ? expenses.filter(row => row.visibility === 'household' && row.date <= today) : mine
+  const reportIncome = householdReport ? income.filter(row => row.visibility === 'household' && row.date <= today) : myIncome
+  const refreshReport = () => {
+    void fetchExpenses()
+    void fetchIncome()
+    if (!householdReport) void fetchTransfers()
+  }
   const months = Array.from({ length: 6 }, (_, index) => {
     const date = subMonths(startOfMonth(new Date()), 5 - index)
     const key = format(date, 'yyyy-MM')
-    return { key, label: format(date, 'MMM'), amount: calculateTotalExpenses(mine.filter(row => row.date.startsWith(key))) }
+    return { key, label: format(date, 'MMM'), amount: calculateTotalExpenses(reportExpenses.filter(row => row.date.startsWith(key))) }
   })
   const bank = calculateIncomeByAccount(myIncome, 'bank') - calculateTotalExpenses(mine.filter(row => row.account_type === 'bank'))
     + transfers.filter(row => row.member_id === member?.id && row.date <= today).reduce((sum, row) => sum + (row.to_account === 'bank' ? Number(row.amount) : 0) - (row.from_account === 'bank' ? Number(row.amount) : 0), 0)
@@ -60,8 +68,8 @@ export default function MobileHome({ header, goldPrice, goldHistory, goldLoading
   const topCategory = groupExpensesByCategory(monthToDate, [])[0]
   const upcoming = expenses.filter(row => row.member_id === member?.id && row.date > today)
     .sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at))
-  const loading = expensesLoading || incomeLoading || transfersLoading
-  const error = expensesError || incomeError || transfersError
+  const loading = expensesLoading || incomeLoading || (!householdReport && transfersLoading)
+  const error = expensesError || incomeError || (householdReport ? null : transfersError)
 
   useLayoutEffect(() => {
     if (reportOpen) {
@@ -75,7 +83,7 @@ export default function MobileHome({ header, goldPrice, goldHistory, goldLoading
   }, [reportOpen])
 
   if (reportOpen) return <div ref={homeRef} className="monetra-home home-report-page">
-    <MobileFinancialReport expenses={mine} income={myIncome} transfers={myTransfers} loading={loading} error={error} onRetry={refreshReport} onClose={onCloseReport}>
+    <MobileFinancialReport expenses={reportExpenses} income={reportIncome} transfers={myTransfers} scope={reportScope} onScopeChange={setReportScope} loading={loading} error={error} onRetry={refreshReport} onClose={onCloseReport}>
       <section className="mobile-report-panel mobile-report-months" aria-label="Monthly spending bars"><div className="mobile-report-panel-heading"><p>Spent in {format(parseDateOnly(`${selectedMonth}-01`), 'MMMM yyyy')}</p><h2>{expensesLoading ? '…' : formatCurrency(months.find(month => month.key === selectedMonth)?.amount || 0)}</h2></div><MonthlySpendingBars months={months} selectedMonth={selectedMonth} onSelect={setSelectedMonth} /></section>
     </MobileFinancialReport>
   </div>

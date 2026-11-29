@@ -296,6 +296,12 @@ body {
 .mobile-client .mobile-report-header button { display: flex; align-items: center; justify-content: center; width: 40px; min-height: 40px; border-radius: 50%; background: var(--pocket-lavender); color: var(--pocket-ink); }
 .mobile-report-header button:disabled { opacity: .45; }
 .mobile-report-content { width: 100%; max-width: 900px; margin: 0 auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 20px; }
+.mobile-report-scope { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--pocket-line); border-radius: 16px; background: var(--pocket-paper); }
+.mobile-report-scope::before { content: ''; position: absolute; inset: 4px auto 4px 4px; width: calc(50% - 6px); z-index: -1; border-radius: 12px; background: var(--pocket-lavender); }
+.mobile-report-scope[data-scope="household"]::before { transform: translateX(calc(100% + 4px)); }
+.mobile-report-scope button { min-height: 44px; border-radius: 12px; color: var(--pocket-muted); font-size: 14px; font-weight: 600; }
+.mobile-report-scope button[aria-pressed="true"] { color: var(--pocket-ink); }
+.mobile-report-scope button:focus-visible { outline: 2px solid var(--pocket-accent, #5267f5); outline-offset: -2px; }
 .mobile-report-panel { border: 1px solid var(--pocket-line); background: var(--pocket-paper); border-radius: 24px; overflow: hidden; }
 .mobile-report-panel-heading { padding: 20px 18px 24px; }
 .mobile-report-panel-heading p { color: var(--pocket-muted); font-size: 12px; }
@@ -435,8 +441,6 @@ body {
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #393b48; border-color: #666b82; box-shadow: 0 5px 22px #00000066, inset 0 1px 0 #ffffff12; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { color: #c6cada; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: #f4f5fa; color: #18191b; }
-.home-report-page { padding-bottom: max(100px, calc(84px + env(safe-area-inset-bottom, 0px))); }
-.monetra-home-screen .home-report-page { padding-bottom: max(100px, calc(84px + env(safe-area-inset-bottom, 0px))); }
 .home-report-page .mobile-report-header { padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 12px); }
 
 /* Expenses uses the same overlapping sheets as Home. */
@@ -621,6 +625,15 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
   transition: height 180ms ease-out;
 }
 .mobile-client.mobile-pager-client { padding-top: 0; }
+.mobile-client.mobile-report-open { --report-nav-inset: max(18px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
+.mobile-client.mobile-report-open,
+.mobile-report-open .mobile-swipe-page.monetra-home-screen,
+.dark .mobile-report-open .mobile-swipe-page.monetra-home-screen { background: var(--pocket-paper); }
+.mobile-client.mobile-report-open,
+.mobile-report-open .monetra-shell { padding-bottom: 0; }
+.mobile-report-open .home-report-page { padding-bottom: calc(62px + var(--report-nav-inset)); }
+.mobile-report-open .pocket-bottom-nav { padding-bottom: var(--report-nav-inset); }
+.mobile-report-open .mobile-page-pager { transition: none; }
 .mobile-page-pager::-webkit-scrollbar { display: none; }
 .mobile-page-track { display: grid; grid-template-columns: repeat(4, 100%); width: 100%; align-items: start; }
 .mobile-swipe-page { min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
@@ -661,6 +674,24 @@ html[data-page-direction="backward"]::view-transition-new(root) { animation-name
 
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
   background: #4b5068; color: #f4f4f8; box-shadow: inset 0 1px 0 #ffffff20;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes mobile-panel-enter {
+    from { opacity: .65; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .home-report-page :is(.mobile-report-header, .mobile-report-scope, .mobile-report-panel-heading),
+  .mobile-client :is(.bills-filters, .bills-help, .mobile-expense-editor) {
+    animation: mobile-panel-enter 190ms cubic-bezier(.2, .7, .3, 1);
+  }
+  .mobile-report-scope::before { transition: transform 200ms cubic-bezier(.2, .7, .3, 1); }
+  .mobile-client :is(.monetra-nav-capsule button, .monetra-report-link, .monetra-action-strip button, .bills-action-strip button) {
+    transition: transform 150ms ease-out, background-color 160ms ease-out, color 160ms ease-out;
+  }
+  .mobile-client :is(.monetra-nav-capsule button, .monetra-report-link, .monetra-action-strip button, .bills-action-strip button):active:not(:disabled) {
+    transform: scale(.97);
+  }
 }
 .bank-notifications .bank-notifications-panel { background: var(--pocket-paper, #fff); color: var(--pocket-ink, #18191b); }
 .bank-notifications .bank-scan-card { background: var(--pocket-lavender, #f0eeff); border-color: var(--pocket-line, #ebebef); }

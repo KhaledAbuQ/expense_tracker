@@ -53,6 +53,7 @@ public class ExpenseWidgetPlugin extends Plugin {
         context.getSharedPreferences(PocketExpensesWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putString("gold_snapshot", call.getString("snapshot", "{}")).apply();
         GoldWidgetProvider.updateAll(context);
+        GoldPriceWidgetProvider.updateAllWidgets(context);
         call.resolve();
     }
 

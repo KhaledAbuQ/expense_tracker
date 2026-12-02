@@ -4,7 +4,7 @@ import RapidTapPeek from '../components/RapidTapPeek'
 import { SAVINGS_PLAN_CHANGED, readSavingsPlan } from '../lib/savingsPlan'
 import { useGoldPrice } from '../hooks/useGoldPrice'
 import { calculateGoldFineGrams, valueOfFineGrams } from '../lib/gold'
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, type CSSProperties } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import { addDays, format, startOfMonth, startOfWeek, subMonths } from 'date-fns'
 import {
@@ -13,6 +13,7 @@ import {
   Fingerprint,
   Lock,
   Receipt,
+  Wallet,
   TrendingUp,
   ArrowRightLeft,
   Coins,
@@ -27,6 +28,8 @@ import {
   Home,
   Settings,
   Bell,
+  ShoppingBasket,
+  BarChart3,
   Vibrate,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -46,6 +49,11 @@ import MoneyMascot from '../components/MoneyMascot'
 import { celebrateMoney } from '../lib/moneyCelebration'
 import MobileHome from '../components/MobileHome'
 import MobileExpenses from '../components/MobileExpenses'
+import GroceryPrices from '../components/GroceryPrices'
+import ReceiptEditor from '../components/ReceiptEditor'
+import ReceiptWorkspace from '../components/ReceiptWorkspace'
+import ProductSpending from '../components/ProductSpending'
+import { invalidateFinance } from '../lib/financeCache'
 import ServerConfigForm from '../components/ServerConfigForm'
 import {
   calculateTotalExpenses,
@@ -70,10 +78,19 @@ import ThemeToggle from '../components/ThemeToggle'
 import { getHapticsEnabled, setHapticsEnabled, feedback } from '../lib/haptics'
 import type { Expense, ExpenseFormData, IncomeFormData } from '../types'
 
-type MobileTab = 'home' | 'expenses' | 'income' | 'more'
-type MoreSubView = 'root' | 'transfers' | 'savings' | 'categories' | 'members' | 'server'
+const BOTTOM_TABS = [
+  { id: 'home', label: 'Home', Icon: Home },
+  { id: 'expenses', label: 'Expenses', Icon: Wallet },
+  { id: 'income', label: 'Income', Icon: TrendingUp },
+  { id: 'receipts', label: 'Receipts', Icon: Receipt },
+  { id: 'groceries', label: 'Groceries', accessibleLabel: 'Grocery Prices', Icon: ShoppingBasket },
+  { id: 'spending', label: 'Spending', accessibleLabel: 'Product Spending', Icon: BarChart3 },
+] as const
 
-const MOBILE_TAB_ORDER: MobileTab[] = ['home', 'expenses', 'income', 'more']
+type BottomTab = typeof BOTTOM_TABS[number]['id']
+type MobileTab = BottomTab | 'more'
+type MoreSubView = 'root' | 'transfers' | 'savings' | 'categories' | 'members' | 'server'
+const MOBILE_TAB_ORDER: MobileTab[] = [...BOTTOM_TABS.map(tab => tab.id), 'more']
 
 export default function Mobile({
   standalone = false,
@@ -85,10 +102,12 @@ export default function Mobile({
   const { member, loading: profileLoading, refreshMember, signOut } = useAuth()
   const [activeTab, setActiveTab] = useState<MobileTab>('home')
   const [moreSubView, setMoreSubView] = useState<MoreSubView>('root')
+  const [visitedTools, setVisitedTools] = useState({ receipts: false, groceries: false })
   const mobilePagerRef = useRef<HTMLDivElement>(null)
   const mobilePageRefs = useRef<Array<HTMLElement | null>>([])
   const pagerScrollFrame = useRef<number | null>(null)
-  const pagerScrollDriven = useRef(false)
+  const pagerScrollTab = useRef<MobileTab | null>(null)
+  const pagerTargetIndex = useRef<number | null>(null)
   const [mobilePagerHeight, setMobilePagerHeight] = useState<number>()
 
   useLayoutEffect(() => {
@@ -96,6 +115,7 @@ export default function Mobile({
   }, [moreSubView])
   const [adding, setAdding] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
+  const [receiptExpense, setReceiptExpense] = useState<Expense | null>(null)
   const [period, setPeriod] = useState<'month' | 'last-month' | 'week'>('month')
   const [visibility, setVisibility] = useState<'all' | 'private' | 'household'>('all')
   const [online, setOnline] = useState(navigator.onLine)
@@ -109,36 +129,60 @@ export default function Mobile({
   const navigateToTab = useCallback((nextTab: MobileTab, afterNavigate?: () => void) => {
     setReportOpen(false)
     setMoreSubView('root')
+    if (nextTab === 'receipts' || nextTab === 'groceries' || nextTab === 'spending') {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
     setActiveTab(nextTab)
     afterNavigate?.()
   }, [])
+
+  useEffect(() => {
+    if (activeTab === 'receipts' || activeTab === 'groceries') {
+      const tab = activeTab
+      setVisitedTools(current => current[tab] ? current : { ...current, [tab]: true })
+    }
+  }, [activeTab])
 
   const handlePagerScroll = () => {
     const pager = mobilePagerRef.current
     if (!pager || pager.clientWidth === 0) return
     if (pagerScrollFrame.current !== null) window.cancelAnimationFrame(pagerScrollFrame.current)
     pagerScrollFrame.current = window.requestAnimationFrame(() => {
-      const index = Math.max(0, Math.min(MOBILE_TAB_ORDER.length - 1, Math.round(pager.scrollLeft / pager.clientWidth)))
-      setActiveTab(current => {
-        if (current === MOBILE_TAB_ORDER[index]) return current
-        pagerScrollDriven.current = true
-        return MOBILE_TAB_ORDER[index]
-      })
+      pagerScrollFrame.current = null
+      const pagePosition = pager.scrollLeft / pager.clientWidth
+      const targetIndex = pagerTargetIndex.current
+      if (targetIndex !== null) {
+        // A tap can scroll past other pages on the way to its selected tab.
+        if (Math.abs(pager.scrollLeft - targetIndex * pager.clientWidth) <= 1) {
+          pagerTargetIndex.current = null
+        }
+        return
+      }
+
+      const index = Math.max(0, Math.min(MOBILE_TAB_ORDER.length - 1, Math.round(pagePosition)))
+      const nextTab = MOBILE_TAB_ORDER[index]
+      if (nextTab === activeTab) return
+      pagerScrollTab.current = nextTab
+      setActiveTab(nextTab)
     })
   }
 
   useLayoutEffect(() => {
     const pager = mobilePagerRef.current
     if (!pager) return
-    if (pagerScrollDriven.current) {
-      pagerScrollDriven.current = false
-      return
-    }
-    pager.scrollTo({
-      left: MOBILE_TAB_ORDER.indexOf(activeTab) * pager.clientWidth,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    })
+    const scrollTab = pagerScrollTab.current
+    pagerScrollTab.current = null
+    if (scrollTab === activeTab) return
+    const index = MOBILE_TAB_ORDER.indexOf(activeTab)
+    const left = index * pager.clientWidth
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    pagerTargetIndex.current = !reducedMotion && Math.abs(pager.scrollLeft - left) > 1 ? index : null
+    pager.scrollTo({ left, behavior: reducedMotion ? 'instant' : 'smooth' })
   }, [activeTab, member, profileLoading])
+
+  useEffect(() => () => {
+    if (pagerScrollFrame.current !== null) window.cancelAnimationFrame(pagerScrollFrame.current)
+  }, [])
 
   useLayoutEffect(() => {
     const page = mobilePageRefs.current[MOBILE_TAB_ORDER.indexOf(activeTab)]
@@ -157,6 +201,7 @@ export default function Mobile({
     const snapshot = JSON.stringify({
       basis: 'retail',
       price: widgetGoldPrice ? Number(widgetGoldPrice.price_21k) : null,
+      fetchedAt: widgetGoldPrice?.fetched_at,
       updatedAt: widgetGoldPrice ? format(new Date(widgetGoldPrice.fetched_at), 'MMM d, h:mm a') : '',
       history: widgetGoldPrice ? goldHistory : [],
     })
@@ -232,6 +277,8 @@ export default function Mobile({
         setSmsModalOpen(false)
       } else if (reportOpen) {
         setReportOpen(false)
+      } else if (receiptExpense) {
+        setReceiptExpense(null)
       } else if (adding || editingExpense) {
         setAdding(false)
         setEditingExpense(null)
@@ -246,7 +293,7 @@ export default function Mobile({
     return () => {
       void backListener.then((handle) => handle.remove())
     }
-  }, [standalone, adding, editingExpense, moreSubView, activeTab, smsModalOpen, reportOpen])
+  }, [standalone, adding, editingExpense, moreSubView, activeTab, smsModalOpen, reportOpen, receiptExpense])
 
   // Resume listener to auto-refresh expenses on foregrounding
   useEffect(() => {
@@ -519,7 +566,9 @@ export default function Mobile({
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center"><WeeklyAppIcon className="h-full w-full object-contain" /></span>
             <div className="min-w-0">
-              <p className="text-base font-semibold text-slate-900 dark:text-white">{tab === 'home' ? 'Pocket Expenses' : tab === 'expenses' ? 'Expenses' : tab === 'income' ? 'Income' : 'Your finances'}</p>
+              <p className="text-base font-semibold text-slate-900 dark:text-white">
+                {tab === 'home' ? 'Pocket Expenses' : BOTTOM_TABS.find(item => item.id === tab)?.label ?? 'Your finances'}
+              </p>
 
             </div>
             {tab === 'home' && activeTab === 'home' && <HomePeep />}
@@ -561,7 +610,16 @@ export default function Mobile({
             </button>
           </div>
         ) : (
-          <div ref={mobilePagerRef} className="mobile-page-pager" onScroll={handlePagerScroll} style={mobilePagerHeight ? { height: mobilePagerHeight } : undefined}>
+          <div
+            ref={mobilePagerRef}
+            className="mobile-page-pager"
+            onScroll={handlePagerScroll}
+            onTouchMove={() => { pagerTargetIndex.current = null }}
+            onWheel={event => {
+              if (event.deltaX !== 0 || event.shiftKey) pagerTargetIndex.current = null
+            }}
+            style={mobilePagerHeight ? { height: mobilePagerHeight } : undefined}
+          >
             <div className="mobile-page-track">
             <section ref={element => { mobilePageRefs.current[0] = element }} className="mobile-swipe-page monetra-home-screen" aria-hidden={activeTab !== 'home'}>
             <MobileHome
@@ -634,6 +692,7 @@ export default function Mobile({
                         }}
                       />
                     )}
+                    {editingExpense && <button type="button" className="mt-5 flex items-center gap-2 text-sm font-semibold text-indigo-600 dark:text-indigo-300" onClick={() => setReceiptExpense(editingExpense)}><Receipt size={16} /> Receipt details</button>}
                     {editingExpense && <button type="button" data-haptic="impact" className="mt-5 flex items-center gap-2 text-sm text-red-600" onClick={() => void handleDeleteExpense(editingExpense.id)}><Trash2 size={16} /> Delete expense</button>}
                   </section>
                 ) : (
@@ -663,8 +722,28 @@ export default function Mobile({
               <IncomePage />
             </section>
 
+            <section ref={element => { mobilePageRefs.current[3] = element; if (element) element.inert = activeTab !== 'receipts' }}
+              className="mobile-swipe-page monetra-tool-screen" aria-hidden={activeTab !== 'receipts'}>
+              {mobileHeader('receipts')}
+              {(activeTab === 'receipts' || visitedTools.receipts) && (
+                <ReceiptWorkspace memberId={member.id} categories={categories} onSaved={() => invalidateFinance('expenses')} />
+              )}
+            </section>
+
+            <section ref={element => { mobilePageRefs.current[4] = element; if (element) element.inert = activeTab !== 'groceries' }}
+              className="mobile-swipe-page monetra-tool-screen" aria-hidden={activeTab !== 'groceries'}>
+              {mobileHeader('groceries')}
+              {(activeTab === 'groceries' || visitedTools.groceries) && <GroceryPrices />}
+            </section>
+
             {/* TAB: MORE & SETTINGS */}
-            <section ref={element => { mobilePageRefs.current[3] = element }} className="mobile-swipe-page monetra-tool-screen" aria-hidden={activeTab !== 'more'}>
+            <section ref={element => { mobilePageRefs.current[5] = element; if (element) element.inert = activeTab !== 'spending' }}
+              className="mobile-swipe-page monetra-tool-screen" aria-hidden={activeTab !== 'spending'}>
+              {mobileHeader('spending')}
+              {activeTab === 'spending' && <ProductSpending memberId={member.id} categories={categories} />}
+            </section>
+
+            <section ref={element => { mobilePageRefs.current[6] = element }} className="mobile-swipe-page monetra-tool-screen" aria-hidden={activeTab !== 'more'}>
                 {mobileHeader('more')}
                 {moreSubView === 'root' && (
                   <div className="space-y-4">
@@ -745,6 +824,32 @@ export default function Mobile({
                             <p className="font-semibold text-sm text-slate-900 dark:text-white">Savings</p>
                             <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">Balances, assets, and monthly savings</p>
                           </div>
+                        </div>
+                        <ChevronRight size={18} className="text-slate-400 dark:text-gray-500" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => navigateToTab('receipts')}
+                        className="w-full flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-gray-700/50 transition text-left"
+                      >
+                        <div className="flex items-center gap-3.5">
+                          <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"><Receipt size={20} /></div>
+                          <p className="font-semibold text-sm text-slate-900 dark:text-white">Receipts</p>
+                        </div>
+                        <ChevronRight size={18} className="text-slate-400 dark:text-gray-500" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => navigateToTab('groceries')}
+                        className="w-full flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-gray-700/50 transition text-left"
+                      >
+                        <div className="flex items-center gap-3.5">
+                          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400">
+                            <ShoppingBasket size={20} />
+                          </div>
+                          <p className="font-semibold text-sm text-slate-900 dark:text-white">Grocery Prices</p>
                         </div>
                         <ChevronRight size={18} className="text-slate-400 dark:text-gray-500" />
                       </button>
@@ -1034,19 +1139,27 @@ export default function Mobile({
         aria-label="Mobile navigation"
         className="pocket-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-2 py-1.5 safe-area-pb shadow-lg"
       >
-        <div className="monetra-nav-inner mx-auto flex max-w-lg items-center justify-between"><div className="monetra-nav-capsule">
-          <button type="button" aria-label="Home" aria-current={activeTab === 'home' ? 'page' : undefined} onClick={() => navigateToTab('home')} className={`flex flex-1 flex-col items-center justify-center py-1 transition-colors ${activeTab === 'home' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-            <Home className="w-5 h-5" /><span className="mt-1 text-[10px]">Home</span>
-          </button>
-          <button type="button" aria-label="Expenses" aria-current={activeTab === 'expenses' ? 'page' : undefined} onClick={() => navigateToTab('expenses')} className={`flex flex-1 flex-col items-center justify-center py-1 transition-colors ${activeTab === 'expenses' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-            <Receipt className="w-5 h-5" /><span className="mt-1 text-[10px]">Expenses</span>
-          </button>
-          <button type="button" aria-label="Income" aria-current={activeTab === 'income' ? 'page' : undefined} onClick={() => navigateToTab('income')} className={`flex flex-1 flex-col items-center justify-center py-1 transition-colors ${activeTab === 'income' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-            <TrendingUp className="w-5 h-5" /><span className="mt-1 text-[10px]">Income</span>
-          </button>
+        <div className="monetra-nav-inner mx-auto flex max-w-lg items-center justify-between">
+          <div className="monetra-nav-capsule" data-active-tab={activeTab}
+            style={{ '--nav-tab-count': BOTTOM_TABS.length, '--active-tab-index': MOBILE_TAB_ORDER.indexOf(activeTab) } as CSSProperties}>
+            {BOTTOM_TABS.map(tab => (
+              <button key={tab.id} type="button" aria-label={'accessibleLabel' in tab ? tab.accessibleLabel : tab.label}
+                aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => navigateToTab(tab.id)} className="flex items-center justify-center">
+                <tab.Icon aria-hidden="true" /><span>{tab.label}</span>
+              </button>
+            ))}
           </div>
         </div>
       </nav>
+
+      {receiptExpense && member && (
+        <div role="dialog" aria-modal="true" aria-label="Expense receipt" className="mobile-financial-report receipt-editor-overlay px-4">
+          <div className="mx-auto max-w-lg py-5">
+            <ReceiptEditor expense={receiptExpense} memberId={member.id} categories={categories}
+              onBack={() => setReceiptExpense(null)} onSaved={() => { setReceiptExpense(null); invalidateFinance('expenses') }} />
+          </div>
+        </div>
+      )}
 
       <MoneyMascot />
       <RapidTapPeek />

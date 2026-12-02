@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="receipt_camera_title">Receipt camera</string>
+    <string name="receipt_camera_close">Close</string>
+    <string name="receipt_torch_off">Light off</string>
+    <string name="receipt_torch_on">Light on</string>
+    <string name="receipt_camera_opening">Opening camera…</string>
+    <string name="receipt_camera_guide">Fit the whole receipt in the frame. Tap a line of text to focus.</string>
+    <string name="receipt_camera_capture">Capture receipt</string>
+    <string name="receipt_capturing">Capturing receipt…</string>
+    <string name="receipt_capture_failed">Couldn’t take the photo. Hold steady and try again.</string>
+</resources>

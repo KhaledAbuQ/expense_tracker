@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ExpenseWidgetPlugin.class);
         registerPlugin(BiometricAuthPlugin.class);
         registerPlugin(HapticFeedbackPlugin.class);
+        registerPlugin(ReceiptDeepSeekPlugin.class);
+        registerPlugin(ReceiptCameraPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

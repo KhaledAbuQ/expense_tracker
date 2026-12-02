@@ -4,6 +4,7 @@
   "webDir": "dist-android",
   "backgroundColor": "#f8fafc",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "loggingBehavior": "none"
   }
 }

@@ -17,13 +17,19 @@ import static org.junit.Assert.*;
 @Config(sdk=34, qualifiers="w400dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class StyledWidgetsTest {
-    @Test public void weeklyLauncherKeepsExactlyOneIconEnabled() {
+    @Test public void weeklyLauncherKeepsExactlyOneIconEnabled() throws Exception {
         Context context=RuntimeEnvironment.getApplication();
-        WeeklyIconReceiver.sync(context);
         android.content.pm.PackageManager manager=context.getPackageManager();
         boolean alternate=IconWeek.index(java.util.Calendar.getInstance())==1;
-        android.content.ComponentName selected=new android.content.ComponentName(context,context.getPackageName()+(alternate?".LauncherCelebration":".LauncherClassic"));
-        android.content.ComponentName other=new android.content.ComponentName(context,context.getPackageName()+(alternate?".LauncherClassic":".LauncherCelebration"));
+        android.content.ComponentName selected = new android.content.ComponentName(context,
+                alternate ? "com.householdledger.expenses.LauncherCelebration" : "com.householdledger.expenses.LauncherClassic");
+        android.content.ComponentName other = new android.content.ComponentName(context,
+                alternate ? "com.householdledger.expenses.LauncherClassic" : "com.householdledger.expenses.LauncherCelebration");
+        assertEquals(MainActivity.class.getName(), manager.getActivityInfo(selected,
+                android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS).targetActivity);
+        manager.setComponentEnabledSetting(selected, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0);
+        manager.setComponentEnabledSetting(other, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0);
+        WeeklyIconReceiver.sync(context);
         int chosen=manager.getComponentEnabledSetting(selected),disabled=manager.getComponentEnabledSetting(other);
         assertTrue(chosen==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED || (!alternate && chosen==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT));
         assertTrue(disabled==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED || (!alternate && disabled==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT));

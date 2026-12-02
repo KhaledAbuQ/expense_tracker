@@ -79,8 +79,6 @@ body {
 .mobile-client .pocket-bottom-nav { background: transparent; border: 0; box-shadow: none; padding: 8px 16px max(12px, env(safe-area-inset-bottom)); }
 .mobile-client .pocket-bottom-nav > div { background: #eeeef1; border: 1px solid #e5e5e9; border-radius: 26px; padding: 6px; gap: 4px; }
 .mobile-client .pocket-bottom-nav button { border-radius: 20px; color: #85868e; min-height: 52px; }
-.mobile-client .pocket-bottom-nav button[aria-current="page"] { background: var(--pocket-paper); color: var(--pocket-ink); box-shadow: 0 2px 6px #0000000c; }
-.mobile-client .pocket-bottom-nav button:last-child { background: #1b1c1f; color: white; }
 .dark .mobile-client .pocket-bottom-nav > div { background: #28292e; border-color: #35363c; }
 .mobile-client button:active { transform: scale(0.98); }
 .pocket-native input[type="checkbox"], .pocket-native input[type="radio"], .mobile-client input[type="checkbox"], .mobile-client input[type="radio"] { accent-color: #5267f5; }
@@ -212,7 +210,6 @@ body {
 .mobile-client .monetra-expenses-categories { border: 0; margin: 0; box-shadow: none; border-radius: 0; padding-top: 12px; }
 .monetra-expenses-categories summary { cursor: pointer; font-size: 13px; }
 .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { background: transparent; color: #a0a0a6; }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: var(--pocket-paper); color: var(--pocket-ink); }
 .monetra-expenses-content { background: #252527; }
 .monetra-expenses-content > .flex, .monetra-expenses-content > .grid { padding: 12px 16px; margin-top: 0; background: var(--pocket-paper); }
 .monetra-expenses-content > .grid { padding-bottom: 20px; }
@@ -286,7 +283,7 @@ body {
 /* Centered navigation and financial report. */
 .mobile-client .pocket-bottom-nav > .monetra-nav-inner { justify-content: center; }
 .mobile-client .monetra-nav-capsule { width: min(100%, 420px); padding: 5px; border-radius: 23px; }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button { flex: 1 1 0; min-height: 46px; justify-content: center; padding: 0 7px; border-radius: 18px; }
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule button { min-height: 46px; justify-content: center; padding: 0 7px; border-radius: 18px; }
 .mobile-client .monetra-nav-capsule button span { display: inline; font-size: 12px; }
 .mobile-financial-report { position: fixed; inset: 0; z-index: 80; overflow-y: auto; overscroll-behavior: contain; background: var(--pocket-paper); color: var(--pocket-ink); padding-top: var(--safe-area-inset-top, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); animation: pocket-report-open 220ms ease-out; }
 .mobile-report-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--pocket-paper); border-bottom: 1px solid var(--pocket-line); }
@@ -411,7 +408,6 @@ body {
 .dark .is-current .bills-calendar-empty { background: #eeeeee; border-color: #bbbbbb; }
 .dark .mobile-client .monetra-nav-capsule { background: #292929; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { color: #a0a0a0; }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: #f5f5f5; color: #181818; }
 .dark :is(.pocket-native, .mobile-client) :is(button[class~="bg-indigo-600"], button[class~="bg-blue-600"], button[class~="bg-emerald-600"], button[class~="bg-green-600"], button[class~="bg-purple-600"]) { background: #f5f5f5; color: #181818; box-shadow: 0 3px 8px #00000018; }
 .dark :is(.pocket-native, .mobile-client) :is(button[class~="bg-indigo-600"], button[class~="bg-blue-600"], button[class~="bg-emerald-600"], button[class~="bg-green-600"], button[class~="bg-purple-600"]):hover { background: #dddddd; }
 .dark .mobile-client.monetra-welcome { background: #eeeeee; color: #181818; }
@@ -437,10 +433,10 @@ body {
 /* A distinct capsule stays visible against both white and dark cards. */
 .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #e3e7ff; border: 1px solid #b7bfe8; box-shadow: 0 5px 20px #24264c22, inset 0 1px 0 #ffffff99; }
 .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { color: #626887; }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: #24252a; color: #ffffff; box-shadow: 0 2px 5px #00000018; }
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { color: #ffffff; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule { background: #393b48; border-color: #666b82; box-shadow: 0 5px 22px #00000066, inset 0 1px 0 #ffffff12; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { color: #c6cada; }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { background: #f4f5fa; color: #18191b; }
+.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] { color: #18191b; }
 .home-report-page .mobile-report-header { padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 12px); }
 
 /* Expenses uses the same overlapping sheets as Home. */
@@ -481,22 +477,44 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
 /* Frosted navigation keeps the scrolling cards visible through the capsule. */
 .mobile-client .pocket-bottom-nav { background: transparent; }
 .mobile-client .pocket-bottom-nav .monetra-nav-capsule {
+  --nav-padding: 5px;
+  --nav-gap: 4px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--nav-tab-count, 5), minmax(0, 1fr));
+  gap: var(--nav-gap);
+  padding: var(--nav-padding);
   background: rgba(226, 231, 255, .18);
   border: 1px solid rgba(255, 255, 255, .82);
   -webkit-backdrop-filter: blur(12px) saturate(145%);
   backdrop-filter: blur(12px) saturate(145%);
   box-shadow: 0 7px 24px #24264c20, inset 0 1px 0 #ffffffdd, inset 0 -1px 0 #919cc533;
 }
-.mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
+.monetra-nav-capsule[data-active-tab="more"]::before { visibility: hidden; }
+.monetra-nav-capsule::before {
+  content: "";
+  position: absolute;
+  inset: var(--nav-padding) auto var(--nav-padding) var(--nav-padding);
+  width: calc((100% - 2 * var(--nav-padding) - (var(--nav-tab-count, 5) - 1) * var(--nav-gap)) / var(--nav-tab-count, 5));
+  border-radius: 18px;
+  pointer-events: none;
   background: rgba(36, 37, 42, .88);
   box-shadow: 0 2px 8px #00000020, inset 0 1px 0 #ffffff20;
+  transform: translateX(calc(var(--active-tab-index, 0) * (100% + var(--nav-gap))));
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
 }
+.mobile-client .pocket-bottom-nav .monetra-nav-capsule button {
+  position: relative; flex-direction: column; gap: 3px; min-height: 48px; padding: 3px 0;
+  transition: color 150ms ease-out, transform 120ms ease-out;
+}
+.mobile-client .monetra-nav-capsule button span { font-size: 10px; line-height: 1.2; white-space: nowrap; }
+.monetra-nav-capsule button[aria-current="page"] { font-weight: 600; }
 .dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule {
   background: rgba(57, 59, 72, .16);
   border-color: rgba(190, 195, 221, .35);
   box-shadow: 0 7px 24px #00000045, inset 0 1px 0 #ffffff30, inset 0 -1px 0 #ffffff0d;
 }
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
+.dark .monetra-nav-capsule::before {
   background: rgba(244, 245, 250, .88);
   box-shadow: 0 2px 8px #00000025, inset 0 1px 0 #ffffffcc;
 }
@@ -635,7 +653,7 @@ html.pocket-native-document.dark, html.pocket-native-document.dark body, html.po
 .mobile-report-open .pocket-bottom-nav { padding-bottom: var(--report-nav-inset); }
 .mobile-report-open .mobile-page-pager { transition: none; }
 .mobile-page-pager::-webkit-scrollbar { display: none; }
-.mobile-page-track { display: grid; grid-template-columns: repeat(4, 100%); width: 100%; align-items: start; }
+.mobile-page-track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; width: 100%; align-items: start; }
 .mobile-swipe-page { min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .mobile-swipe-page.monetra-home-screen,
 .mobile-swipe-page.monetra-expenses-screen {
@@ -670,10 +688,8 @@ html[data-page-direction="backward"]::view-transition-new(root) { animation-name
   .app-screen-enter { animation: none; will-change: auto; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
   .mobile-page-pager { scroll-behavior: auto; transition: none; }
-}
-
-.dark .mobile-client .pocket-bottom-nav .monetra-nav-capsule button[aria-current="page"] {
-  background: #4b5068; color: #f4f4f8; box-shadow: inset 0 1px 0 #ffffff20;
+  .monetra-nav-capsule::before,
+  .mobile-client .pocket-bottom-nav .monetra-nav-capsule button { transition: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -756,3 +772,72 @@ html[data-page-direction="backward"]::view-transition-new(root) { animation-name
 @media (max-width: 350px) { .gold-market-overview { grid-template-columns: minmax(0, 1fr) 74px; } .gold-market-price { font-size: 23px; } }
 @media (prefers-reduced-motion: reduce) { .gold-pot * { animation: none !important; } }
 .dark .gold-market-card::before { background: #f9c47b08; }
+
+/* Receipts, grocery comparisons and product spending share the same card system. */
+.market-hero, .market-panel, .market-filter {
+  border: 1px solid #e4e5ef;
+  border-radius: 22px;
+  padding: 16px;
+}
+.market-hero {
+  color: #222944;
+  background: radial-gradient(ellipse at 100% 0%, #d9d5ff 0, transparent 70%), #f1f0ff;
+  box-shadow: 0 7px 22px #29325409;
+}
+.market-groceries { background: radial-gradient(ellipse at 100% 0%, #c4ecda 0, transparent 72%), #eef9f4; color: #173d38; }
+.market-spending { background: radial-gradient(ellipse at 100% 0%, #ded7ff 0, transparent 72%), #f2efff; }
+.market-panel, .market-filter { background: #fff; box-shadow: 0 4px 16px #26345c09; }
+.market-filter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 12px; align-items: center; }
+.market-filter select { width: 100%; margin: 4px 0 0; }
+.market-icon, .market-row-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 14px;
+  color: #4940a5;
+  background: #ffffffcb;
+}
+.market-groceries .market-icon { color: #18745a; }
+.market-row-icon { width: 34px; height: 34px; background: #f1efff; border-radius: 11px; }
+.market-count {
+  border-radius: 999px;
+  background: #f0efff;
+  color: #493da4;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.market-panel.market-result { padding: 10px 12px; border-radius: 16px; }
+.market-panel.market-offer-list { padding: 0; overflow: hidden; }
+.market-donut { position: relative; width: 130px; aspect-ratio: 1; margin-inline: auto; border-radius: 50%; }
+.market-donut > div {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  gap: 1px;
+  inset: 14px;
+  border-radius: 50%;
+  text-align: center;
+  background: #fff;
+}
+.market-donut strong { font-size: 24px; line-height: 1.1; }
+.market-donut span, .market-price-label { font-size: 11px; color: #526077; }
+.market-product-card { border: 1px solid #e8eaf2; border-radius: 15px; padding: 10px; }
+.market-product-bar { height: 4px; border-radius: 999px; overflow: hidden; background: #eeedf7; }
+.market-product-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7060dc, #a498ef); }
+.market-price-box { padding: 8px; border-radius: 11px; background: #f6f7fc; }
+.market-price-label { display: block; }
+.market-store-summary { display: flex; align-items: center; gap: 4px; padding-block: 6px; cursor: pointer; font-size: 12px; font-weight: 600; }
+.market-store-summary::-webkit-details-marker { display: none; }
+details[open] > .market-store-summary svg { transform: rotate(180deg); }
+.dark :is(.market-hero, .market-panel, .market-filter) { border-color: #3b4054; }
+.dark .market-hero { background: radial-gradient(ellipse at 100% 0%, #373059 0, transparent 70%), #282540; color: #f0ecff; }
+.dark .market-groceries { background: radial-gradient(ellipse at 100% 0%, #214c43 0, transparent 72%), #203530; color: #e7faf0; }
+.dark :is(.market-panel, .market-filter, .market-donut > div) { background: #232633; }
+.dark :is(.market-icon, .market-row-icon, .market-count) { background: #423c65; color: #e4defe; }
+.dark .market-groceries .market-icon { background: #31554b; color: #c6f4df; }
+.dark .market-product-card { border-color: #3b4054; }
+.dark :is(.market-price-box, .market-product-bar) { background: #1b1e2a; }
+.dark :is(.market-donut span, .market-price-label) { color: #aeb8ce; }

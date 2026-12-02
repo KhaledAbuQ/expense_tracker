@@ -372,6 +372,10 @@ respects reduced motion. App chart periods filter real saved daily retail quotes
 (up to 365 days); the gold widget charts up to the last 30 saved quotes. No
 intraday or historical points are fabricated.
 
+The compact **Gold Price & Trend** Android widget also uses the saved 21k retail
+quotes, with a seven-day chart and the last update time. Open the app to refresh
+its prices.
+
 ### Applying the schema
 
 `supabase/schema.sql` is idempotent -- run it on a fresh project or over an
@@ -384,6 +388,96 @@ the script prints a `NOTICE` telling you how to find and reassign it.
 ## License
 
 This project is for personal/household use.
+
+## Shared grocery price catalog
+
+Apply `supabase/schema.sql`, `supabase/grocery_catalog.sql`, and
+`supabase/grocery_product_index.sql` in that order on a new project. Existing
+projects with the pilot grocery schema only need `grocery_product_index.sql`.
+Export the Jordan product index and import the CSV into `grocery_products`:
+
+```bash
+python scripts/index-fattuta.py artifacts/fattuta-jordan-products.csv
+```
+
+Apply `supabase/public_grocery_catalog.sql` to the shared catalog project, then
+deploy `supabase/functions/grocery-prices/index.ts` as `grocery-prices` with
+JWT verification enabled. The public catalog key grants read access to the
+Jordan products and prices. Each installation reads that one catalog using a
+separate client from its private expense database. Set `VITE_GROCERY_CATALOG_URL`
+and `VITE_GROCERY_CATALOG_KEY` together to use another catalog deployment.
+
+In the mobile app, open **Browse grocery prices** on the welcome screen or
+**Settings and household tools → Grocery Prices** after signing in.
+Search and product details read the shared index and saved price snapshots.
+Product images load from the URLs in the index.
+
+Users keep signing into their existing expense project. To enable phone refresh for
+that project, apply `supabase/grocery_phone_import.sql` and
+`supabase/grocery_phone_catalog_link.sql` in order on the shared catalog. On the
+expense project, apply `supabase/grocery_phone_ledger_auth.sql`.
+
+In both SQL Editors, store the same private 32-byte random value in
+`grocery_phone_link_key.secret`. Generate fresh bytes once in a trusted environment.
+For example, `openssl rand -hex 32` gives the hex to insert in each project:
+
+```sql
+insert into public.grocery_phone_link_key (slot, secret)
+values (true, decode('<same 64 hex characters in both projects>', 'hex'));
+```
+
+Keep that value out of app configuration and source control. In the expense
+project, approve each verified account using its sign-in email:
+
+```sql
+insert into public.grocery_phone_ledger_accounts (user_id)
+select id from auth.users
+where lower(email) = lower('<existing sign-in email>') and email_confirmed_at is not null
+on conflict (user_id) do nothing;
+```
+
+On Android, open a product under **Grocery Prices** and tap **Refresh prices from
+this phone** to fetch that product's Fattuta page and save the result. The app
+uses a short-lived grocery permission with an opaque account ID. The catalog
+limits each approved account to one refresh per minute and keeps the saved prices
+if the phone cannot fetch or read the page. If the catalog is also the expense
+project, approve users in `grocery_phone_importers` instead.
+
+With permission to collect Fattuta prices, you can also preview a single English
+Jordan product page from your computer or Android terminal:
+
+```bash
+python -m pip install beautifulsoup4
+python scripts/import-fattuta.py https://fattuta.com/jo/en/product/nutella-chocolate-hazelnut-spread-350g-fsddc8247112
+```
+
+To save prices, set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the environment
+where the importer runs and add `--write`. Keep the secret key out of the app
+and source control. The importer updates existing offers for the same product
+and store and reports how many rows Supabase returned.
+
+### Receipts and DeepSeek
+
+Apply `supabase/expense_receipts.sql` to the private expense project after
+`schema.sql`. On Android, open **Receipts → Receipt settings** to enter your own
+DeepSeek API key on each phone. The app encrypts it for your account using
+Android Keystore and calls DeepSeek directly. Keys previously saved in the
+server settings need to be entered once on each phone. Existing browser clients
+continue to use the `receipt-scan` Edge Function.
+
+In **Receipts**, choose or take a photo to begin scanning, or enter
+the receipt manually. Confirm the items, then create a new expense or attach the
+receipt to an existing one. The app saves confirmed text and amounts. It sends
+the photo to DeepSeek only when you start a scan and does not keep the photo.
+Receipt details follow the expense's personal or household visibility.
+
+After a scan, Pocket Expenses searches the shared catalog by barcode and printed
+name. If neither finds a match, DeepSeek suggests alternate search terms from the
+item text and any known pack size. Review the resulting catalog products and
+choose the correct pack to compare paid and current store prices. You can also
+search the catalog yourself. Whole-basket totals include stores with an in-stock price for every
+matched item; you can enter delivery fees for each store. Purchase history shows
+top items by spend and the latest price increases for repeated matched products.
 
 ## Standalone Android APK
 

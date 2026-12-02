@@ -11,8 +11,10 @@ public class WeeklyIconReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context,Intent intent){ sync(context); }
     static void sync(Context context){
         PackageManager manager=context.getPackageManager();
-        ComponentName classic=new ComponentName(context,context.getPackageName()+".LauncherClassic");
-        ComponentName celebration=new ComponentName(context,context.getPackageName()+".LauncherCelebration");
+        // Manifest aliases use the Java namespace, which can differ from the installed package ID.
+        String namespace = WeeklyIconReceiver.class.getPackage().getName();
+        ComponentName classic = new ComponentName(context, namespace + ".LauncherClassic");
+        ComponentName celebration = new ComponentName(context, namespace + ".LauncherCelebration");
         boolean alternate=IconWeek.index(Calendar.getInstance())==1;
         ComponentName target=alternate?celebration:classic,other=alternate?classic:celebration;
         if(!enabled(manager,target,!alternate))manager.setComponentEnabledSetting(target,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP);

@@ -8,6 +8,7 @@ import { BiometricAuth, checkBiometricStatus, type BiometricAvailability } from 
 import ThemeToggle from '../components/ThemeToggle'
 import WeeklyAppIcon from '../components/WeeklyAppIcon'
 import MobileWelcome from '../components/MobileWelcome'
+import GroceryPrices from '../components/GroceryPrices'
 
 const PENDING_ONBOARDING_KEY = 'expense_tracker_pending_onboarding'
 
@@ -16,6 +17,7 @@ export default function NativeSignIn() {
   const [showServerConfig, setShowServerConfig] = useState(!isSupabaseConfigured)
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
   const [showWelcome, setShowWelcome] = useState(() => localStorage.getItem('pocket_expenses_welcome_seen') !== 'yes')
+  const [showGroceries, setShowGroceries] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -66,7 +68,9 @@ export default function NativeSignIn() {
 
   useEffect(() => {
     const listener = App.addListener('backButton', () => {
-      if (showServerConfig && isSupabaseConfigured) {
+      if (showGroceries) {
+        setShowGroceries(false)
+      } else if (showServerConfig && isSupabaseConfigured) {
         setShowServerConfig(false)
       } else {
         void App.exitApp()
@@ -75,7 +79,7 @@ export default function NativeSignIn() {
     return () => {
       void listener.then(handle => handle.remove())
     }
-  }, [showServerConfig])
+  }, [showGroceries, showServerConfig])
 
   useEffect(() => {
     let isMounted = true
@@ -205,8 +209,23 @@ export default function NativeSignIn() {
     }
   }
 
+  const browseGroceries = () => setShowGroceries(true)
+  const groceryButton = (
+    <button type="button" onClick={browseGroceries} className="mt-5 w-full text-center text-sm font-medium text-indigo-600 dark:text-indigo-300">
+      Browse grocery prices
+    </button>
+  )
+
+  if (showGroceries) {
+    return (
+      <main className="mobile-client min-h-dvh bg-slate-50 px-5 pb-10 pt-9 text-slate-900 dark:bg-slate-950 dark:text-white">
+        <div className="mx-auto max-w-lg"><GroceryPrices onBack={() => setShowGroceries(false)} backLabel="Back to Pocket Expenses" allowDeepSeek={false} /></div>
+      </main>
+    )
+  }
+
   if (showWelcome) {
-    return <MobileWelcome onContinue={nextMode => {
+    return <MobileWelcome onBrowseGroceries={browseGroceries} onContinue={nextMode => {
       localStorage.setItem('pocket_expenses_welcome_seen', 'yes')
       setMode(nextMode)
       setShowWelcome(false)
@@ -222,6 +241,7 @@ export default function NativeSignIn() {
             title="Database Setup"
             subtitle="Connect your Supabase project to use Pocket Expenses on this device."
           />
+          {groceryButton}
         </div>
       </main>
     )
@@ -444,6 +464,7 @@ export default function NativeSignIn() {
             Change database server
           </button>
         </div>
+        {groceryButton}
       </div>
     </main>
   )

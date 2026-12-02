@@ -919,3 +919,11 @@ CREATE POLICY "Allow transfers delete" ON transfers FOR DELETE
 CREATE POLICY "Gold prices are readable" ON gold_prices FOR SELECT
   TO authenticated
   USING (true);
+
+-- New Supabase projects can leave automatic Data API grants disabled.
+-- The row-level policies above still govern every authenticated request.
+GRANT SELECT, UPDATE ON public.households TO authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.members TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.categories, public.expenses, public.income, public.transfers TO authenticated;
+GRANT SELECT ON public.gold_prices TO authenticated;
+GRANT SELECT, INSERT ON public.gold_prices TO service_role;
